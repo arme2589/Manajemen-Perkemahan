@@ -18,6 +18,46 @@ import ParticipantDashboard from './components/ParticipantDashboard';
 import PublicDashboard from './components/PublicDashboard';
 import { speakIndonesianText, initializeTTS } from './lib/tts';
 
+const initParseToHHMM = (timeStr: any): string => {
+  if (!timeStr) return '';
+  const str = String(timeStr).trim();
+  
+  const simpleMatch = str.match(/^(\d{1,2})[:.](\d{2})$/);
+  if (simpleMatch) {
+    return `${simpleMatch[1].padStart(2, '0')}:${simpleMatch[2]}`;
+  }
+
+  const withSecsMatch = str.match(/^(\d{1,2})[:.](\d{2})[:.](\d{2})$/);
+  if (withSecsMatch) {
+    return `${withSecsMatch[1].padStart(2, '0')}:${withSecsMatch[2]}`;
+  }
+
+  if (str.includes('T')) {
+    try {
+      const date = new Date(str);
+      if (!isNaN(date.getTime())) {
+        let hours = date.getHours();
+        let minutes = date.getMinutes();
+        if (date.getFullYear() === 1899) {
+          const corrected = new Date(date.getTime() + 343000);
+          hours = corrected.getHours();
+          minutes = corrected.getMinutes();
+        }
+        return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+      }
+    } catch (e) {
+      // fallback
+    }
+  }
+
+  const regexMatch = str.match(/(\d{1,2})[:.](\d{2})/);
+  if (regexMatch) {
+    return `${regexMatch[1].padStart(2, '0')}:${regexMatch[2]}`;
+  }
+
+  return str;
+};
+
 export default function App() {
   // --- DATABASE PERSISTENT STATE ---
   const [peserta, setPeserta] = useState<Peserta[]>(() => {
@@ -27,7 +67,12 @@ export default function App() {
 
   const [kegiatan, setKegiatan] = useState<Kegiatan[]>(() => {
     const local = localStorage.getItem('pramuka_kegiatan');
-    return local ? JSON.parse(local) : defaultKegiatan;
+    const rawList: Kegiatan[] = local ? JSON.parse(local) : defaultKegiatan;
+    return rawList.map(k => ({
+      ...k,
+      jamMulai: initParseToHHMM(k.jamMulai),
+      jamSelesai: initParseToHHMM(k.jamSelesai)
+    }));
   });
 
   const [kehadiran, setKehadiran] = useState<Kehadiran[]>(() => {

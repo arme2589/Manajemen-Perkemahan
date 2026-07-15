@@ -10,6 +10,46 @@ import {
 } from 'lucide-react';
 import { AppSettings, Peserta, Kegiatan, Kehadiran, Pengumuman, DokumenKegiatan, PangkalanDetail, Admin } from '../types';
 
+const parseToHHMM = (timeStr: any): string => {
+  if (!timeStr) return '';
+  const str = String(timeStr).trim();
+  
+  const simpleMatch = str.match(/^(\d{1,2})[:.](\d{2})$/);
+  if (simpleMatch) {
+    return `${simpleMatch[1].padStart(2, '0')}:${simpleMatch[2]}`;
+  }
+
+  const withSecsMatch = str.match(/^(\d{1,2})[:.](\d{2})[:.](\d{2})$/);
+  if (withSecsMatch) {
+    return `${withSecsMatch[1].padStart(2, '0')}:${withSecsMatch[2]}`;
+  }
+
+  if (str.includes('T')) {
+    try {
+      const date = new Date(str);
+      if (!isNaN(date.getTime())) {
+        let hours = date.getHours();
+        let minutes = date.getMinutes();
+        if (date.getFullYear() === 1899) {
+          const corrected = new Date(date.getTime() + 343000);
+          hours = corrected.getHours();
+          minutes = corrected.getMinutes();
+        }
+        return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+      }
+    } catch (e) {
+      // fallback
+    }
+  }
+
+  const regexMatch = str.match(/(\d{1,2})[:.](\d{2})/);
+  if (regexMatch) {
+    return `${regexMatch[1].padStart(2, '0')}:${regexMatch[2]}`;
+  }
+
+  return '08:00';
+};
+
 interface GasExportPanelProps {
   settings: AppSettings;
   onUpdateSettings: (s: AppSettings) => void;
@@ -143,7 +183,14 @@ export default function GasExportPanel({
       if (data && data.status === 'success') {
         // Update local React states with confirmation
         if (data.peserta) onUpdatePeserta(data.peserta);
-        if (data.kegiatan) onUpdateKegiatan(data.kegiatan);
+        if (data.kegiatan) {
+          const normalized = data.kegiatan.map((k: any) => ({
+            ...k,
+            jamMulai: parseToHHMM(k.jamMulai),
+            jamSelesai: parseToHHMM(k.jamSelesai)
+          }));
+          onUpdateKegiatan(normalized);
+        }
         if (data.kehadiran) onUpdateKehadiran(data.kehadiran);
         if (data.dokumen) onUpdateDocuments(data.dokumen);
         if (data.pengumuman) onUpdateAnnouncements(data.pengumuman);
@@ -593,7 +640,7 @@ function getCoreData() {
 /**
  * FUNGSI UTAMA SINKRONISASI MASSAL (WRITE ALL DATA)
  */
-function saveAllData(pesertaListJson, kegiatanListJson, kehadiranListJson, adminListJson, pangkalanDetailsJson, dokumenListJson, pengumumanListJson) {
+function saveAllData(pesertaListJson, kegiatanListJson, kehadiranListJson, adminListJson, pangkalanDetailsJson, dokumenListJson, pengumumanListJson, identitasEventJson) {
   try {
     var db = getDatabase();
     
@@ -778,6 +825,25 @@ function saveAllData(pesertaListJson, kegiatanListJson, kehadiranListJson, admin
         } else {
           sheet.appendRow(["ID Pengumuman", "Judul Pengumuman", "Konten Pengumuman", "Tanggal", "Jam", "Tingkatan Target", "Status Aktif", "Dibuat Oleh"]);
         }
+      }
+    }
+    
+    // 8. Save IdentitasEvent
+    if (identitasEventJson) {
+      var eventObj = JSON.parse(identitasEventJson);
+      var sheet = db.getSheetByName("IdentitasEvent");
+      if (sheet) {
+        sheet.clearContents();
+        var rows = [
+          ["Nama Event", "Kwartir", "Lokasi", "Pelaksana"],
+          [
+            eventObj.namaEvent || "",
+            eventObj.kwartir || "",
+            eventObj.lokasiEvent || "",
+            eventObj.pelaksanaEvent || ""
+          ]
+        ];
+        sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
       }
     }
     

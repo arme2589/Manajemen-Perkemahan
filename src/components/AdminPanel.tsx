@@ -562,6 +562,54 @@ export default function AdminPanel({
     });
   }, [kegiatan, filterKegiatanTingkatan]);
 
+  const parseToHHMM = (timeStr: any): string => {
+    if (!timeStr) return '';
+    const str = String(timeStr).trim();
+    
+    const simpleMatch = str.match(/^(\d{1,2})[:.](\d{2})$/);
+    if (simpleMatch) {
+      return `${simpleMatch[1].padStart(2, '0')}:${simpleMatch[2]}`;
+    }
+
+    const withSecsMatch = str.match(/^(\d{1,2})[:.](\d{2})[:.](\d{2})$/);
+    if (withSecsMatch) {
+      return `${withSecsMatch[1].padStart(2, '0')}:${withSecsMatch[2]}`;
+    }
+
+    if (str.includes('T')) {
+      try {
+        const date = new Date(str);
+        if (!isNaN(date.getTime())) {
+          let hours = date.getHours();
+          let minutes = date.getMinutes();
+          if (date.getFullYear() === 1899) {
+            const corrected = new Date(date.getTime() + 343000);
+            hours = corrected.getHours();
+            minutes = corrected.getMinutes();
+          }
+          return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+        }
+      } catch (e) {
+        // fallback
+      }
+    }
+
+    const regexMatch = str.match(/(\d{1,2})[:.](\d{2})/);
+    if (regexMatch) {
+      return `${regexMatch[1].padStart(2, '0')}:${regexMatch[2]}`;
+    }
+
+    return '08:00';
+  };
+
+  const getIndonesianDayName = (dateStr: string): string => {
+    if (!dateStr) return '';
+    const date = new Date(dateStr);
+    if (isNaN(date.getTime())) return '';
+    const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    return days[date.getDay()];
+  };
+
   const [isKegiatanModalOpen, setIsKegiatanModalOpen] = useState(false);
   const [kegiatanForm, setKegiatanForm] = useState<Partial<Kegiatan>>({
     idKegiatan: '',
@@ -576,11 +624,22 @@ export default function AdminPanel({
   });
   const [kegiatanFormMode, setKegiatanFormMode] = useState<'tambah' | 'edit'>('tambah');
 
+  const startVal = parseToHHMM(kegiatanForm.jamMulai || "08:00");
+  const [startH, startM] = startVal.split(':');
+  const endVal = parseToHHMM(kegiatanForm.jamSelesai || "10:00");
+  const [endH, endM] = endVal.split(':');
+  const hoursArray = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+  const minutesArray = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+
   // --- CRUD KEGIATAN ---
   const handleOpenKegiatanModal = (mode: 'tambah' | 'edit', data?: Kegiatan) => {
     setKegiatanFormMode(mode);
     if (mode === 'edit' && data) {
-      setKegiatanForm(data);
+      setKegiatanForm({
+        ...data,
+        jamMulai: parseToHHMM(data.jamMulai),
+        jamSelesai: parseToHHMM(data.jamSelesai)
+      });
     } else {
       const newId = `KGT${String(kegiatan.length + 1).padStart(3, '0')}`;
       setKegiatanForm({
@@ -1861,8 +1920,11 @@ export default function AdminPanel({
                   <select
                     value={kegiatanForm.hari}
                     onChange={(e) => setKegiatanForm(prev => ({ ...prev, hari: e.target.value }))}
-                    className="w-full text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg p-2"
+                    className="w-full text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg p-2 cursor-pointer"
                   >
+                    <option value="Senin">Senin</option>
+                    <option value="Selasa">Selasa</option>
+                    <option value="Rabu">Rabu</option>
                     <option value="Kamis">Kamis</option>
                     <option value="Jumat">Jumat</option>
                     <option value="Sabtu">Sabtu</option>
@@ -1876,7 +1938,15 @@ export default function AdminPanel({
                     type="date"
                     required
                     value={kegiatanForm.tanggal}
-                    onChange={(e) => setKegiatanForm(prev => ({ ...prev, tanggal: e.target.value }))}
+                    onChange={(e) => {
+                      const newDate = e.target.value;
+                      const calculatedDay = getIndonesianDayName(newDate);
+                      setKegiatanForm(prev => ({
+                        ...prev,
+                        tanggal: newDate,
+                        hari: calculatedDay || prev.hari
+                      }));
+                    }}
                     className="w-full text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg p-2 font-mono"
                   />
                 </div>
@@ -1894,26 +1964,68 @@ export default function AdminPanel({
 
                 <div>
                   <label className="block text-[10px] uppercase font-mono font-semibold text-zinc-500 mb-1">Jam Mulai (WITA)</label>
-                  <input
-                    type="text"
-                    required
-                    value={kegiatanForm.jamMulai}
-                    onChange={(e) => setKegiatanForm(prev => ({ ...prev, jamMulai: e.target.value }))}
-                    className="w-full text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg p-2 font-mono"
-                    placeholder="Contoh: 08:00"
-                  />
+                  <div className="flex items-center gap-1">
+                    <select
+                      value={startH || '08'}
+                      onChange={(e) => {
+                        const newH = e.target.value;
+                        const newM = startM || '00';
+                        setKegiatanForm(prev => ({ ...prev, jamMulai: `${newH}:${newM}` }));
+                      }}
+                      className="flex-1 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg p-2 cursor-pointer text-center font-mono text-zinc-800 dark:text-zinc-100"
+                    >
+                      {hoursArray.map(h => (
+                        <option key={h} value={h}>{h}</option>
+                      ))}
+                    </select>
+                    <span className="text-zinc-500 font-bold">:</span>
+                    <select
+                      value={startM || '00'}
+                      onChange={(e) => {
+                        const newH = startH || '08';
+                        const newM = e.target.value;
+                        setKegiatanForm(prev => ({ ...prev, jamMulai: `${newH}:${newM}` }));
+                      }}
+                      className="flex-1 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg p-2 cursor-pointer text-center font-mono text-zinc-800 dark:text-zinc-100"
+                    >
+                      {minutesArray.map(m => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
                 <div>
                   <label className="block text-[10px] uppercase font-mono font-semibold text-zinc-500 mb-1">Jam Selesai (WITA)</label>
-                  <input
-                    type="text"
-                    required
-                    value={kegiatanForm.jamSelesai}
-                    onChange={(e) => setKegiatanForm(prev => ({ ...prev, jamSelesai: e.target.value }))}
-                    className="w-full text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg p-2 font-mono"
-                    placeholder="Contoh: 11:30"
-                  />
+                  <div className="flex items-center gap-1">
+                    <select
+                      value={endH || '10'}
+                      onChange={(e) => {
+                        const newH = e.target.value;
+                        const newM = endM || '00';
+                        setKegiatanForm(prev => ({ ...prev, jamSelesai: `${newH}:${newM}` }));
+                      }}
+                      className="flex-1 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg p-2 cursor-pointer text-center font-mono text-zinc-800 dark:text-zinc-100"
+                    >
+                      {hoursArray.map(h => (
+                        <option key={h} value={h}>{h}</option>
+                      ))}
+                    </select>
+                    <span className="text-zinc-500 font-bold">:</span>
+                    <select
+                      value={endM || '00'}
+                      onChange={(e) => {
+                        const newH = endH || '10';
+                        const newM = e.target.value;
+                        setKegiatanForm(prev => ({ ...prev, jamSelesai: `${newH}:${newM}` }));
+                      }}
+                      className="flex-1 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg p-2 cursor-pointer text-center font-mono text-zinc-800 dark:text-zinc-100"
+                    >
+                      {minutesArray.map(m => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
                 <div>
