@@ -468,12 +468,30 @@ function setupDatabase() {
 /**
  * ENDPOINTS UNTUK MENARIK DATA UTAMA
  */
+// Helper untuk mendapatkan sheet atau membuatnya jika belum ada
+function getOrCreateSheet(db, name, headers, defaultData) {
+  var sheet = db.getSheetByName(name);
+  if (!sheet) {
+    sheet = db.insertSheet(name);
+    sheet.appendRow(headers);
+    var headerRange = sheet.getRange(1, 1, 1, headers.length);
+    headerRange.setFontWeight("bold");
+    headerRange.setBackground("#f3f4f6");
+    if (defaultData) {
+      for (var j = 0; j < defaultData.length; j++) {
+        sheet.appendRow(defaultData[j]);
+      }
+    }
+  }
+  return sheet;
+}
+
 function getCoreData() {
   try {
     var db = getDatabase();
     
     // Tarik data Peserta
-    var pSheet = db.getSheetByName("Peserta");
+    var pSheet = getOrCreateSheet(db, "Peserta", ["ID Peserta", "Nama Pangkalan", "Jenis Kelamin", "Kode QR", "Tanggal Daftar", "Status Aktif", "Tingkatan"]);
     var pRaw = pSheet.getDataRange().getValues();
     var peserta = [];
     for (var i = 1; i < pRaw.length; i++) {
@@ -489,7 +507,7 @@ function getCoreData() {
     }
 
     // Tarik data Kegiatan
-    var kSheet = db.getSheetByName("Kegiatan");
+    var kSheet = getOrCreateSheet(db, "Kegiatan", ["ID Kegiatan", "Nama Kegiatan", "Hari", "Tanggal", "Jam Mulai", "Jam Selesai", "Lokasi", "Status", "Urutan", "Tingkatan"]);
     var kRaw = kSheet.getDataRange().getValues();
     var kegiatan = [];
     for (var i = 1; i < kRaw.length; i++) {
@@ -508,7 +526,7 @@ function getCoreData() {
     }
 
     // Tarik data Kehadiran
-    var hSheet = db.getSheetByName("Kehadiran");
+    var hSheet = getOrCreateSheet(db, "Kehadiran", ["Tanggal", "Jam", "ID Peserta", "Nama Pangkalan", "Jenis Kelamin", "ID Kegiatan", "Nama Kegiatan", "Status Hadir", "Petugas"]);
     var hRaw = hSheet.getDataRange().getValues();
     var kehadiran = [];
     for (var i = 1; i < hRaw.length; i++) {
@@ -526,99 +544,89 @@ function getCoreData() {
     }
 
     // Tarik data Dokumen Kegiatan
-    var docSheet = db.getSheetByName("DokumenKegiatan");
+    var docSheet = getOrCreateSheet(db, "DokumenKegiatan", ["ID Dokumen", "Judul Dokumen", "Link Drive Dokumen", "Tingkatan", "Tanggal Upload"]);
+    var dRaw = docSheet.getDataRange().getValues();
     var dokumen = [];
-    if (docSheet) {
-      var dRaw = docSheet.getDataRange().getValues();
-      for (var i = 1; i < dRaw.length; i++) {
-        dokumen.push({
-          id: dRaw[i][0],
-          judul: dRaw[i][1],
-          linkDrive: dRaw[i][2],
-          tingkatan: dRaw[i][3],
-          tanggalUpload: dRaw[i][4]
-        });
-      }
+    for (var i = 1; i < dRaw.length; i++) {
+      dokumen.push({
+        id: dRaw[i][0],
+        judul: dRaw[i][1],
+        linkDrive: dRaw[i][2],
+        tingkatan: dRaw[i][3],
+        tanggalUpload: dRaw[i][4]
+      });
     }
 
     // Tarik data Pengumuman
-    var annSheet = db.getSheetByName("Pengumuman");
+    var annSheet = getOrCreateSheet(db, "Pengumuman", ["ID Pengumuman", "Judul Pengumuman", "Konten Pengumuman", "Tanggal", "Jam", "Tingkatan Target", "Status Aktif", "Dibuat Oleh"]);
+    var aRaw = annSheet.getDataRange().getValues();
     var pengumuman = [];
-    if (annSheet) {
-      var aRaw = annSheet.getDataRange().getValues();
-      for (var i = 1; i < aRaw.length; i++) {
-        pengumuman.push({
-          id: aRaw[i][0],
-          judul: aRaw[i][1],
-          konten: aRaw[i][2],
-          tanggal: aRaw[i][3],
-          jam: aRaw[i][4],
-          tingkatanTarget: aRaw[i][5],
-          statusAktif: aRaw[i][6] === true || aRaw[i][6] === "TRUE",
-          dibuatOleh: aRaw[i][7]
-        });
-      }
+    for (var i = 1; i < aRaw.length; i++) {
+      pengumuman.push({
+        id: aRaw[i][0],
+        judul: aRaw[i][1],
+        konten: aRaw[i][2],
+        tanggal: aRaw[i][3],
+        jam: aRaw[i][4],
+        tingkatanTarget: aRaw[i][5],
+        statusAktif: aRaw[i][6] === true || aRaw[i][6] === "TRUE",
+        dibuatOleh: aRaw[i][7]
+      });
     }
 
     // Tarik data AnggotaPangkalan
-    var pangkalanSheet = db.getSheetByName("AnggotaPangkalan");
+    var pangkalanSheet = getOrCreateSheet(db, "AnggotaPangkalan", ["ID Pangkalan", "Nama Pangkalan", "Nama Pembina", "No HP Pembina", "ID Anggota", "Nama Anggota", "Tempat Lahir", "Tanggal Lahir"]);
+    var pangRaw = pangkalanSheet.getDataRange().getValues();
     var pangkalanDetails = [];
-    if (pangkalanSheet) {
-      var pangRaw = pangkalanSheet.getDataRange().getValues();
-      var groups = {};
-      for (var i = 1; i < pangRaw.length; i++) {
-        var idPeserta = pangRaw[i][0];
-        if (!idPeserta) continue;
-        if (!groups[idPeserta]) {
-          groups[idPeserta] = {
-            idPeserta: idPeserta,
-            namaPembina: pangRaw[i][2],
-            hpPembina: pangRaw[i][3],
-            anggota: []
-          };
-        }
-        if (pangRaw[i][4]) {
-          groups[idPeserta].anggota.push({
-            id: pangRaw[i][4],
-            nama: pangRaw[i][5],
-            tempatLahir: pangRaw[i][6],
-            tanggalLahir: pangRaw[i][7]
-          });
-        }
+    var groups = {};
+    for (var i = 1; i < pangRaw.length; i++) {
+      var idPeserta = pangRaw[i][0];
+      if (!idPeserta) continue;
+      if (!groups[idPeserta]) {
+        groups[idPeserta] = {
+          idPeserta: idPeserta,
+          namaPembina: pangRaw[i][2],
+          hpPembina: pangRaw[i][3],
+          anggota: []
+        };
       }
-      for (var key in groups) {
-        pangkalanDetails.push(groups[key]);
-      }
-    }
-
-    // Tarik data Admin
-    var adminSheet = db.getSheetByName("Admin");
-    var admins = [];
-    if (adminSheet) {
-      var aRaw = adminSheet.getDataRange().getValues();
-      for (var i = 1; i < aRaw.length; i++) {
-        admins.push({
-          username: aRaw[i][0] || "",
-          password: aRaw[i][1] || "",
-          nama: aRaw[i][2] || "",
-          level: aRaw[i][3] || "Panitia"
+      if (pangRaw[i][4]) {
+        groups[idPeserta].anggota.push({
+          id: pangRaw[i][4],
+          nama: pangRaw[i][5],
+          tempatLahir: pangRaw[i][6],
+          tanggalLahir: pangRaw[i][7]
         });
       }
     }
+    for (var key in groups) {
+      pangkalanDetails.push(groups[key]);
+    }
+
+    // Tarik data Admin
+    var adminSheet = getOrCreateSheet(db, "Admin", ["Username", "Password", "Nama Admin", "Level"], [["admin", "admin123", "Kak Syarifuddin", "Super Admin"]]);
+    var aRawAdmin = adminSheet.getDataRange().getValues();
+    var admins = [];
+    for (var i = 1; i < aRawAdmin.length; i++) {
+      admins.push({
+        username: aRawAdmin[i][0] || "",
+        password: aRawAdmin[i][1] || "",
+        nama: aRawAdmin[i][2] || "",
+        level: aRawAdmin[i][3] || "Panitia"
+      });
+    }
 
     // Tarik data IdentitasEvent
-    var eventSheet = db.getSheetByName("IdentitasEvent");
+    var eventSheet = getOrCreateSheet(db, "IdentitasEvent", ["Nama Event", "Kwartir", "Lokasi", "Pelaksana"], [["Perkemahan Hari Pramuka ke 65", "Bulukumpa", "Bumi Perkemahan Anisia", "Kwartir Ranting Bulukumpa"]]);
+    var eRaw = eventSheet.getDataRange().getValues();
     var identitasEvent = null;
-    if (eventSheet) {
-      var eRaw = eventSheet.getDataRange().getValues();
-      if (eRaw.length > 1) {
-        identitasEvent = {
-          namaEvent: eRaw[1][0] || "",
-          kwartir: eRaw[1][1] || "",
-          lokasiEvent: eRaw[1][2] || "",
-          pelaksanaEvent: eRaw[1][3] || ""
-        };
-      }
+    if (eRaw.length > 1) {
+      identitasEvent = {
+        namaEvent: eRaw[1][0] || "",
+        kwartir: eRaw[1][1] || "",
+        lokasiEvent: eRaw[1][2] || "",
+        pelaksanaEvent: eRaw[1][3] || ""
+      };
     }
 
     return {
@@ -647,204 +655,188 @@ function saveAllData(pesertaListJson, kegiatanListJson, kehadiranListJson, admin
     // 1. Save Peserta
     if (pesertaListJson) {
       var list = JSON.parse(pesertaListJson);
-      var sheet = db.getSheetByName("Peserta");
-      if (sheet) {
-        sheet.clearContents();
-        if (list.length > 0) {
-          var rows = [["ID Peserta", "Nama Pangkalan", "Jenis Kelamin", "Kode QR", "Tanggal Daftar", "Status Aktif", "Tingkatan"]];
-          for (var i = 0; i < list.length; i++) {
-            rows.push([
-              list[i].idPeserta || "",
-              list[i].namaPangkalan || "",
-              list[i].jenisKelamin || "",
-              list[i].kodeQr || "",
-              list[i].tanggalDaftar || "",
-              list[i].statusAktif === true || list[i].statusAktif === "TRUE" || list[i].statusAktif === "true",
-              list[i].tingkatan || ""
-            ]);
-          }
-          sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
-        } else {
-          sheet.appendRow(["ID Peserta", "Nama Pangkalan", "Jenis Kelamin", "Kode QR", "Tanggal Daftar", "Status Aktif", "Tingkatan"]);
+      var sheet = getOrCreateSheet(db, "Peserta", ["ID Peserta", "Nama Pangkalan", "Jenis Kelamin", "Kode QR", "Tanggal Daftar", "Status Aktif", "Tingkatan"]);
+      sheet.clearContents();
+      if (list.length > 0) {
+        var rows = [["ID Peserta", "Nama Pangkalan", "Jenis Kelamin", "Kode QR", "Tanggal Daftar", "Status Aktif", "Tingkatan"]];
+        for (var i = 0; i < list.length; i++) {
+          rows.push([
+            list[i].idPeserta || "",
+            list[i].namaPangkalan || "",
+            list[i].jenisKelamin || "",
+            list[i].kodeQr || "",
+            list[i].tanggalDaftar || "",
+            list[i].statusAktif === true || list[i].statusAktif === "TRUE" || list[i].statusAktif === "true",
+            list[i].tingkatan || ""
+          ]);
         }
+        sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
+      } else {
+        sheet.appendRow(["ID Peserta", "Nama Pangkalan", "Jenis Kelamin", "Kode QR", "Tanggal Daftar", "Status Aktif", "Tingkatan"]);
       }
     }
     
     // 2. Save Kegiatan
     if (kegiatanListJson) {
       var list = JSON.parse(kegiatanListJson);
-      var sheet = db.getSheetByName("Kegiatan");
-      if (sheet) {
-        sheet.clearContents();
-        if (list.length > 0) {
-          var rows = [["ID Kegiatan", "Nama Kegiatan", "Hari", "Tanggal", "Jam Mulai", "Jam Selesai", "Lokasi", "Status", "Urutan", "Tingkatan"]];
-          for (var i = 0; i < list.length; i++) {
-            var tingkatanStr = (list[i].tingkatan || []).join(",");
-            rows.push([
-              list[i].idKegiatan || "",
-              list[i].namaKegiatan || "",
-              list[i].hari || "",
-              list[i].tanggal || "",
-              list[i].jamMulai || "",
-              list[i].jamSelesai || "",
-              list[i].lokasi || "",
-              list[i].status || "",
-              list[i].urutan || 0,
-              tingkatanStr
-            ]);
-          }
-          sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
-        } else {
-          sheet.appendRow(["ID Kegiatan", "Nama Kegiatan", "Hari", "Tanggal", "Jam Mulai", "Jam Selesai", "Lokasi", "Status", "Urutan", "Tingkatan"]);
+      var sheet = getOrCreateSheet(db, "Kegiatan", ["ID Kegiatan", "Nama Kegiatan", "Hari", "Tanggal", "Jam Mulai", "Jam Selesai", "Lokasi", "Status", "Urutan", "Tingkatan"]);
+      sheet.clearContents();
+      if (list.length > 0) {
+        var rows = [["ID Kegiatan", "Nama Kegiatan", "Hari", "Tanggal", "Jam Mulai", "Jam Selesai", "Lokasi", "Status", "Urutan", "Tingkatan"]];
+        for (var i = 0; i < list.length; i++) {
+          var tingkatanStr = (list[i].tingkatan || []).join(",");
+          rows.push([
+            list[i].idKegiatan || "",
+            list[i].namaKegiatan || "",
+            list[i].hari || "",
+            list[i].tanggal || "",
+            list[i].jamMulai || "",
+            list[i].jamSelesai || "",
+            list[i].lokasi || "",
+            list[i].status || "",
+            list[i].urutan || 0,
+            tingkatanStr
+          ]);
         }
+        sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
+      } else {
+        sheet.appendRow(["ID Kegiatan", "Nama Kegiatan", "Hari", "Tanggal", "Jam Mulai", "Jam Selesai", "Lokasi", "Status", "Urutan", "Tingkatan"]);
       }
     }
     
     // 3. Save Kehadiran
     if (kehadiranListJson) {
       var list = JSON.parse(kehadiranListJson);
-      var sheet = db.getSheetByName("Kehadiran");
-      if (sheet) {
-        sheet.clearContents();
-        if (list.length > 0) {
-          var rows = [["Tanggal", "Jam", "ID Peserta", "Nama Pangkalan", "Jenis Kelamin", "ID Kegiatan", "Nama Kegiatan", "Status Hadir", "Petugas"]];
-          for (var i = 0; i < list.length; i++) {
-            rows.push([
-              list[i].tanggal || "",
-              list[i].jam || "",
-              list[i].idPeserta || "",
-              list[i].namaPangkalan || "",
-              list[i].jenisKelamin || "",
-              list[i].idKegiatan || "",
-              list[i].namaKegiatan || "",
-              list[i].statusHadir || "",
-              list[i].petugas || ""
-            ]);
-          }
-          sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
-        } else {
-          sheet.appendRow(["Tanggal", "Jam", "ID Peserta", "Nama Pangkalan", "Jenis Kelamin", "ID Kegiatan", "Nama Kegiatan", "Status Hadir", "Petugas"]);
+      var sheet = getOrCreateSheet(db, "Kehadiran", ["Tanggal", "Jam", "ID Peserta", "Nama Pangkalan", "Jenis Kelamin", "ID Kegiatan", "Nama Kegiatan", "Status Hadir", "Petugas"]);
+      sheet.clearContents();
+      if (list.length > 0) {
+        var rows = [["Tanggal", "Jam", "ID Peserta", "Nama Pangkalan", "Jenis Kelamin", "ID Kegiatan", "Nama Kegiatan", "Status Hadir", "Petugas"]];
+        for (var i = 0; i < list.length; i++) {
+          rows.push([
+            list[i].tanggal || "",
+            list[i].jam || "",
+            list[i].idPeserta || "",
+            list[i].namaPangkalan || "",
+            list[i].jenisKelamin || "",
+            list[i].idKegiatan || "",
+            list[i].namaKegiatan || "",
+            list[i].statusHadir || "",
+            list[i].petugas || ""
+          ]);
         }
+        sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
+      } else {
+        sheet.appendRow(["Tanggal", "Jam", "ID Peserta", "Nama Pangkalan", "Jenis Kelamin", "ID Kegiatan", "Nama Kegiatan", "Status Hadir", "Petugas"]);
       }
     }
     
     // 4. Save Admin
     if (adminListJson) {
       var list = JSON.parse(adminListJson);
-      var sheet = db.getSheetByName("Admin");
-      if (sheet && list.length > 0) {
-        sheet.clearContents();
-        var rows = [["Username", "Password", "Nama Admin", "Level"]];
-        for (var i = 0; i < list.length; i++) {
-          rows.push([
-            list[i].username || "",
-            list[i].password || "",
-            list[i].nama || "",
-            list[i].level || ""
-          ]);
-        }
-        sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
+      var sheet = getOrCreateSheet(db, "Admin", ["Username", "Password", "Nama Admin", "Level"], [["admin", "admin123", "Kak Syarifuddin", "Super Admin"]]);
+      sheet.clearContents();
+      var rows = [["Username", "Password", "Nama Admin", "Level"]];
+      for (var i = 0; i < list.length; i++) {
+        rows.push([
+          list[i].username || "",
+          list[i].password || "",
+          list[i].nama || "",
+          list[i].level || ""
+        ]);
       }
+      sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
     }
     
     // 5. Save AnggotaPangkalan
     if (pangkalanDetailsJson) {
       var list = JSON.parse(pangkalanDetailsJson);
-      var sheet = db.getSheetByName("AnggotaPangkalan");
-      if (sheet) {
-        sheet.clearContents();
-        var rows = [["ID Pangkalan", "Nama Pangkalan", "Nama Pembina", "No HP Pembina", "ID Anggota", "Nama Anggota", "Tempat Lahir", "Tanggal Lahir"]];
-        for (var i = 0; i < list.length; i++) {
-          var idPeserta = list[i].idPeserta;
-          var namaPangkalan = list[i].namaPangkalan || "";
-          var namaPembina = list[i].namaPembina || "";
-          var hpPembina = list[i].hpPembina || "";
-          var anggotaList = list[i].anggota || [];
-          if (anggotaList.length === 0) {
-            rows.push([idPeserta, namaPangkalan, namaPembina, hpPembina, "", "", "", ""]);
-          } else {
-            for (var j = 0; j < anggotaList.length; j++) {
-              var ang = anggotaList[j];
-              rows.push([idPeserta, namaPangkalan, namaPembina, hpPembina, ang.id || "", ang.nama || "", ang.tempatLahir || "", ang.tanggalLahir || ""]);
-            }
+      var sheet = getOrCreateSheet(db, "AnggotaPangkalan", ["ID Pangkalan", "Nama Pangkalan", "Nama Pembina", "No HP Pembina", "ID Anggota", "Nama Anggota", "Tempat Lahir", "Tanggal Lahir"]);
+      sheet.clearContents();
+      var rows = [["ID Pangkalan", "Nama Pangkalan", "Nama Pembina", "No HP Pembina", "ID Anggota", "Nama Anggota", "Tempat Lahir", "Tanggal Lahir"]];
+      for (var i = 0; i < list.length; i++) {
+        var idPeserta = list[i].idPeserta;
+        var namaPangkalan = list[i].namaPangkalan || "";
+        var namaPembina = list[i].namaPembina || "";
+        var hpPembina = list[i].hpPembina || "";
+        var anggotaList = list[i].anggota || [];
+        if (anggotaList.length === 0) {
+          rows.push([idPeserta, namaPangkalan, namaPembina, hpPembina, "", "", "", ""]);
+        } else {
+          for (var j = 0; j < anggotaList.length; j++) {
+            var ang = anggotaList[j];
+            rows.push([idPeserta, namaPangkalan, namaPembina, hpPembina, ang.id || "", ang.nama || "", ang.tempatLahir || "", ang.tanggalLahir || ""]);
           }
         }
-        if (rows.length > 1) {
-          sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
-        } else {
-          sheet.appendRow(["ID Pangkalan", "Nama Pangkalan", "Nama Pembina", "No HP Pembina", "ID Anggota", "Nama Anggota", "Tempat Lahir", "Tanggal Lahir"]);
-        }
+      }
+      if (rows.length > 1) {
+        sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
+      } else {
+        sheet.appendRow(["ID Pangkalan", "Nama Pangkalan", "Nama Pembina", "No HP Pembina", "ID Anggota", "Nama Anggota", "Tempat Lahir", "Tanggal Lahir"]);
       }
     }
     
     // 6. Save DokumenKegiatan
     if (dokumenListJson) {
       var list = JSON.parse(dokumenListJson);
-      var sheet = db.getSheetByName("DokumenKegiatan");
-      if (sheet) {
-        sheet.clearContents();
-        if (list.length > 0) {
-          var rows = [["ID Dokumen", "Judul Dokumen", "Link Drive Dokumen", "Tingkatan", "Tanggal Upload"]];
-          for (var i = 0; i < list.length; i++) {
-            rows.push([
-              list[i].id || "",
-              list[i].judul || "",
-              list[i].linkDrive || "",
-              list[i].tingkatan || "",
-              list[i].tanggalUpload || ""
-            ]);
-          }
-          sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
-        } else {
-          sheet.appendRow(["ID Dokumen", "Judul Dokumen", "Link Drive Dokumen", "Tingkatan", "Tanggal Upload"]);
+      var sheet = getOrCreateSheet(db, "DokumenKegiatan", ["ID Dokumen", "Judul Dokumen", "Link Drive Dokumen", "Tingkatan", "Tanggal Upload"]);
+      sheet.clearContents();
+      if (list.length > 0) {
+        var rows = [["ID Dokumen", "Judul Dokumen", "Link Drive Dokumen", "Tingkatan", "Tanggal Upload"]];
+        for (var i = 0; i < list.length; i++) {
+          rows.push([
+            list[i].id || "",
+            list[i].judul || "",
+            list[i].linkDrive || "",
+            list[i].tingkatan || "",
+            list[i].tanggalUpload || ""
+          ]);
         }
+        sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
+      } else {
+        sheet.appendRow(["ID Dokumen", "Judul Dokumen", "Link Drive Dokumen", "Tingkatan", "Tanggal Upload"]);
       }
     }
     
     // 7. Save Pengumuman
     if (pengumumanListJson) {
       var list = JSON.parse(pengumumanListJson);
-      var sheet = db.getSheetByName("Pengumuman");
-      if (sheet) {
-        sheet.clearContents();
-        if (list.length > 0) {
-          var rows = [["ID Pengumuman", "Judul Pengumuman", "Konten Pengumuman", "Tanggal", "Jam", "Tingkatan Target", "Status Aktif", "Dibuat Oleh"]];
-          for (var i = 0; i < list.length; i++) {
-            rows.push([
-              list[i].id || "",
-              list[i].judul || "",
-              list[i].konten || "",
-              list[i].tanggal || "",
-              list[i].jam || "",
-              list[i].tingkatanTarget || "",
-              list[i].statusAktif === true || list[i].statusAktif === "TRUE" || list[i].statusAktif === "true",
-              list[i].dibuatOleh || ""
-            ]);
-          }
-          sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
-        } else {
-          sheet.appendRow(["ID Pengumuman", "Judul Pengumuman", "Konten Pengumuman", "Tanggal", "Jam", "Tingkatan Target", "Status Aktif", "Dibuat Oleh"]);
+      var sheet = getOrCreateSheet(db, "Pengumuman", ["ID Pengumuman", "Judul Pengumuman", "Konten Pengumuman", "Tanggal", "Jam", "Tingkatan Target", "Status Aktif", "Dibuat Oleh"]);
+      sheet.clearContents();
+      if (list.length > 0) {
+        var rows = [["ID Pengumuman", "Judul Pengumuman", "Konten Pengumuman", "Tanggal", "Jam", "Tingkatan Target", "Status Aktif", "Dibuat Oleh"]];
+        for (var i = 0; i < list.length; i++) {
+          rows.push([
+            list[i].id || "",
+            list[i].judul || "",
+            list[i].konten || "",
+            list[i].tanggal || "",
+            list[i].jam || "",
+            list[i].tingkatanTarget || "",
+            list[i].statusAktif === true || list[i].statusAktif === "TRUE" || list[i].statusAktif === "true",
+            list[i].dibuatOleh || ""
+          ]);
         }
+        sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
+      } else {
+        sheet.appendRow(["ID Pengumuman", "Judul Pengumuman", "Konten Pengumuman", "Tanggal", "Jam", "Tingkatan Target", "Status Aktif", "Dibuat Oleh"]);
       }
     }
     
     // 8. Save IdentitasEvent
     if (identitasEventJson) {
       var eventObj = JSON.parse(identitasEventJson);
-      var sheet = db.getSheetByName("IdentitasEvent");
-      if (sheet) {
-        sheet.clearContents();
-        var rows = [
-          ["Nama Event", "Kwartir", "Lokasi", "Pelaksana"],
-          [
-            eventObj.namaEvent || "",
-            eventObj.kwartir || "",
-            eventObj.lokasiEvent || "",
-            eventObj.pelaksanaEvent || ""
-          ]
-        ];
-        sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
-      }
+      var sheet = getOrCreateSheet(db, "IdentitasEvent", ["Nama Event", "Kwartir", "Lokasi", "Pelaksana"], [["Perkemahan Hari Pramuka ke 65", "Bulukumpa", "Bumi Perkemahan Anisia", "Kwartir Ranting Bulukumpa"]]);
+      sheet.clearContents();
+      var rows = [
+        ["Nama Event", "Kwartir", "Lokasi", "Pelaksana"],
+        [
+          eventObj.namaEvent || "",
+          eventObj.kwartir || "",
+          eventObj.lokasiEvent || "",
+          eventObj.pelaksanaEvent || ""
+        ]
+      ];
+      sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
     }
     
     return { status: "success", message: "Seluruh data berhasil disinkronkan ke Google Spreadsheet!" };

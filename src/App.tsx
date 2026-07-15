@@ -162,7 +162,9 @@ export default function App() {
   }, [settings]);
 
   // --- GOOGLE SPREADSHEET AUTOMATIC REAL-TIME SYNC ENGINE ---
-  const REALTIME_GAS_URL = "https://script.google.com/macros/s/AKfycbzll-wwZo9pm3F1y8m0gS0Iprs2aSnO9CPK8-VmDfl7OoFU5g5paqDeEuG5R0yZl_V8UA/exec";
+  const REALTIME_GAS_URL = settings.gasUrl && settings.gasUrl.trim() !== ""
+    ? settings.gasUrl.trim()
+    : "https://script.google.com/macros/s/AKfycbzll-wwZo9pm3F1y8m0gS0Iprs2aSnO9CPK8-VmDfl7OoFU5g5paqDeEuG5R0yZl_V8UA/exec";
   const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isInitialMount = useRef<boolean>(true);
 
@@ -189,6 +191,16 @@ export default function App() {
             if (data.dokumen) setDocuments(data.dokumen);
             if (data.pengumuman) setAnnouncements(data.pengumuman);
             if (data.pangkalanDetails) setPangkalanDetails(data.pangkalanDetails);
+            if (data.admins && data.admins.length > 0) setAdmins(data.admins);
+            if (data.identitasEvent) {
+              setSettings(prev => ({
+                ...prev,
+                namaEvent: data.identitasEvent.namaEvent || prev.namaEvent,
+                kwartir: data.identitasEvent.kwartir || prev.kwartir,
+                lokasiEvent: data.identitasEvent.lokasiEvent || prev.lokasiEvent,
+                pelaksanaEvent: data.identitasEvent.pelaksanaEvent || prev.pelaksanaEvent
+              }));
+            }
             
             triggerToast('success', "Database Tersinkronisasi: Mengambil data terbaru dari Google Spreadsheet.");
           } else {
@@ -199,10 +211,16 @@ export default function App() {
               pesertaListJson: JSON.stringify(peserta),
               kegiatanListJson: JSON.stringify(kegiatan),
               kehadiranListJson: JSON.stringify(kehadiran),
-              adminListJson: JSON.stringify([]),
+              adminListJson: JSON.stringify(admins),
               pangkalanDetailsJson: JSON.stringify(pangkalanDetails),
               dokumenListJson: JSON.stringify(documents),
-              pengumumanListJson: JSON.stringify(announcements)
+              pengumumanListJson: JSON.stringify(announcements),
+              identitasEventJson: JSON.stringify({
+                namaEvent: settings.namaEvent,
+                kwartir: settings.kwartir,
+                lokasiEvent: settings.lokasiEvent || "",
+                pelaksanaEvent: settings.pelaksanaEvent || ""
+              })
             };
             
             await fetch(REALTIME_GAS_URL, {
@@ -240,10 +258,16 @@ export default function App() {
           pesertaListJson: JSON.stringify(peserta),
           kegiatanListJson: JSON.stringify(kegiatan),
           kehadiranListJson: JSON.stringify(kehadiran),
-          adminListJson: JSON.stringify([]),
+          adminListJson: JSON.stringify(admins),
           pangkalanDetailsJson: JSON.stringify(pangkalanDetails),
           dokumenListJson: JSON.stringify(documents),
-          pengumumanListJson: JSON.stringify(announcements)
+          pengumumanListJson: JSON.stringify(announcements),
+          identitasEventJson: JSON.stringify({
+            namaEvent: settings.namaEvent,
+            kwartir: settings.kwartir,
+            lokasiEvent: settings.lokasiEvent || "",
+            pelaksanaEvent: settings.pelaksanaEvent || ""
+          })
         };
 
         await fetch(REALTIME_GAS_URL, {
@@ -260,7 +284,7 @@ export default function App() {
     return () => {
       if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
     };
-  }, [peserta, kegiatan, kehadiran, documents, announcements, pangkalanDetails]);
+  }, [peserta, kegiatan, kehadiran, documents, announcements, pangkalanDetails, admins, settings]);
 
   // Global helper to add audit logs
   const handleAddAuditLog = (aktivitas: string, detail: string) => {
