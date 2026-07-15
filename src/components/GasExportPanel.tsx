@@ -531,6 +531,7 @@ function getCoreData() {
     var kehadiran = [];
     for (var i = 1; i < hRaw.length; i++) {
       kehadiran.push({
+        id: (hRaw[i][2] || '') + "_" + (hRaw[i][5] || '') + "_" + i,
         tanggal: hRaw[i][0],
         jam: hRaw[i][1],
         idPeserta: hRaw[i][2],

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Users, Calendar, CheckSquare, FileBarChart2, Settings, Code2, LogOut,
   Plus, Edit2, Trash2, Search, Filter, Download, Upload, Printer, AlertTriangle,
@@ -11,7 +11,7 @@ import {
   Home, School, UserCheck, ExternalLink
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { Peserta, Kegiatan, Kehadiran, Admin, AuditLog, AppSettings, Pengumuman, PangkalanDetail, DokumenKegiatan } from '../types';
+import { Peserta, Kegiatan, Kehadiran, Admin, AuditLog, AppSettings, Pengumuman, PangkalanDetail, DokumenKegiatan, formatIndonesianDate, formatIndonesianTime } from '../types';
 import ScannerComponent from './ScannerComponent';
 import GasExportPanel from './GasExportPanel';
 import { speakIndonesianText } from '../lib/tts';
@@ -41,6 +41,7 @@ interface AdminPanelProps {
   onUpdateDocuments: (d: DokumenKegiatan[]) => void;
   onAddAuditLog: (aktivitas: string, detail: string) => void;
   onLogout: () => void;
+  onPullData?: (silent?: boolean) => Promise<boolean>;
 }
 
 type AdminTab = 'dashboard' | 'peserta' | 'kegiatan' | 'absensi' | 'laporan' | 'pengumuman' | 'dokumen' | 'pengaturan' | 'gas';
@@ -67,9 +68,24 @@ export default function AdminPanel({
   onUpdateAnnouncements,
   onUpdateDocuments,
   onAddAuditLog,
-  onLogout
+  onLogout,
+  onPullData
 }: AdminPanelProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
+
+  const [isManualSyncing, setIsManualSyncing] = useState(false);
+
+  const handleManualSync = async () => {
+    if (!onPullData) return;
+    setIsManualSyncing(true);
+    try {
+      await onPullData(false);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsManualSyncing(false);
+    }
+  };
 
   // --- ANNOUNCEMENT MANAGEMENT STATES & HANDLERS ---
   const [announcementSearch, setAnnouncementSearch] = useState('');
@@ -137,8 +153,12 @@ export default function AdminPanel({
       onAddAuditLog("Ubah Dokumen", `Mengubah dokumen kegiatan "${editingDoc.judul}" menjadi "${docForm.judul.trim()}"`);
     } else {
       // Creation mode
+      const maxDocNum = documents.reduce((max, d) => {
+        const num = parseInt(d.id.replace('DOC', ''), 10);
+        return !isNaN(num) && num > max ? num : max;
+      }, 0);
       const newDoc: DokumenKegiatan = {
-        id: `DOC${String(documents.length + 1).padStart(3, '0')}`,
+        id: `DOC${String(maxDocNum + 1).padStart(3, '0')}`,
         judul: docForm.judul.trim(),
         linkDrive: docForm.linkDrive.trim(),
         tingkatan: docForm.tingkatan,
@@ -257,8 +277,12 @@ export default function AdminPanel({
       onAddAuditLog("Ubah Pengumuman", `Mengubah pengumuman: "${announcementForm.judul}"`);
       setEditingAnnouncement(null);
     } else {
+      const maxAnnNum = announcements.reduce((max, a) => {
+        const num = parseInt(a.id.replace('ANN', ''), 10);
+        return !isNaN(num) && num > max ? num : max;
+      }, 0);
       const newAnn: Pengumuman = {
-        id: `ANN${String(announcements.length + 1).padStart(3, '0')}`,
+        id: `ANN${String(maxAnnNum + 1).padStart(3, '0')}`,
         judul: announcementForm.judul,
         konten: announcementForm.konten,
         tanggal: dateStr,
@@ -441,7 +465,11 @@ export default function AdminPanel({
       setPesertaForm(data);
     } else {
       // Auto-generate ID based on count
-      const newId = `PBK${String(peserta.length + 1).padStart(3, '0')}`;
+      const maxPesertaNum = peserta.reduce((max, p) => {
+        const num = parseInt(p.idPeserta.replace('PBK', ''), 10);
+        return !isNaN(num) && num > max ? num : max;
+      }, 0);
+      const newId = `PBK${String(maxPesertaNum + 1).padStart(3, '0')}`;
       setPesertaForm({
         idPeserta: newId,
         namaPangkalan: '',
@@ -521,7 +549,17 @@ export default function AdminPanel({
         const cols = line.split(",").map(c => c.replace(/^"|"$/g, '').trim());
         if (cols.length < 3) continue;
 
-        const id = cols[0] || `PBK${String(peserta.length + newParticipants.length + 1).padStart(3, '0')}`;
+        const maxPesertaNumInImport = Math.max(
+          peserta.reduce((max, p) => {
+            const num = parseInt(p.idPeserta.replace('PBK', ''), 10);
+            return !isNaN(num) && num > max ? num : max;
+          }, 0),
+          newParticipants.reduce((max, p) => {
+            const num = parseInt(p.idPeserta.replace('PBK', ''), 10);
+            return !isNaN(num) && num > max ? num : max;
+          }, 0)
+        );
+        const id = cols[0] || `PBK${String(maxPesertaNumInImport + 1).padStart(3, '0')}`;
         const pangkalan = cols[1];
         const jk = cols[2] === 'Putri' ? 'Putri' : 'Putra';
         const dateStr = cols[3] || new Date().toISOString().split('T')[0];
@@ -641,7 +679,11 @@ export default function AdminPanel({
         jamSelesai: parseToHHMM(data.jamSelesai)
       });
     } else {
-      const newId = `KGT${String(kegiatan.length + 1).padStart(3, '0')}`;
+      const maxKgtNum = kegiatan.reduce((max, k) => {
+        const num = parseInt(k.idKegiatan.replace('KGT', ''), 10);
+        return !isNaN(num) && num > max ? num : max;
+      }, 0);
+      const newId = `KGT${String(maxKgtNum + 1).padStart(3, '0')}`;
       setKegiatanForm({
         idKegiatan: newId,
         namaKegiatan: '',
@@ -651,7 +693,7 @@ export default function AdminPanel({
         jamSelesai: '10:00',
         lokasi: '',
         status: 'Aktif',
-        urutan: kegiatan.length + 1
+        urutan: maxKgtNum + 1
       });
     }
     setIsKegiatanModalOpen(true);
@@ -675,7 +717,10 @@ export default function AdminPanel({
         jamSelesai: kegiatanForm.jamSelesai || '',
         lokasi: kegiatanForm.lokasi || '',
         status: kegiatanForm.status as 'Aktif' | 'Selesai',
-        urutan: Number(kegiatanForm.urutan) || (kegiatan.length + 1)
+        urutan: Number(kegiatanForm.urutan) || (kegiatan.reduce((max, k) => {
+          const num = parseInt(k.idKegiatan.replace('KGT', ''), 10);
+          return !isNaN(num) && num > max ? num : max;
+        }, 0) + 1)
       };
       onUpdateKegiatan([...kegiatan, newKeg]);
       onAddAuditLog("Tambah Kegiatan", `Menambahkan jadwal kegiatan baru: ${newKeg.namaKegiatan}`);
@@ -728,8 +773,12 @@ export default function AdminPanel({
 
     // Insert Log
     const now = new Date();
+    const maxLogNum = kehadiran.reduce((max, h) => {
+      const num = parseInt(h.id.replace('LOG', ''), 10);
+      return !isNaN(num) && num > max ? num : max;
+    }, 0);
     const newLog: Kehadiran = {
-      id: `LOG${String(kehadiran.length + 1).padStart(5, '0')}`,
+      id: `LOG${String(maxLogNum + 1).padStart(5, '0')}`,
       tanggal: now.toISOString().split('T')[0],
       jam: now.toTimeString().split(' ')[0].substring(0, 5),
       idPeserta: targetPeserta.idPeserta,
@@ -1222,7 +1271,7 @@ export default function AdminPanel({
                       <h4 className="text-sm font-black text-emerald-800 dark:text-emerald-400 leading-tight">{nextEvent.namaKegiatan}</h4>
                       <div className="mt-3 text-[11px] text-zinc-500 space-y-1">
                         <p>Lokasi: <b>{nextEvent.lokasi}</b></p>
-                        <p>Waktu: {nextEvent.hari}, {nextEvent.jamMulai} WITA</p>
+                        <p>Waktu: {nextEvent.hari}, {formatIndonesianTime(nextEvent.jamMulai)} WITA</p>
                       </div>
                     </div>
                   ) : (
@@ -1399,73 +1448,73 @@ export default function AdminPanel({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 text-zinc-700 dark:text-zinc-300">
-                  {filteredPeserta.map((p) => (
-                    <tr key={p.idPeserta} className={`hover:bg-zinc-50/50 dark:hover:bg-zinc-800/40 border-l-4 ${
-                      p.jenisKelamin === 'Putra' ? 'border-l-blue-500' : 'border-l-rose-500'
-                    }`}>
-                      <td className="p-3 font-bold font-mono text-emerald-800 dark:text-emerald-500">{p.idPeserta}</td>
-                      <td className="p-3 font-semibold flex items-center gap-2">
-                        <span className={`text-base ${p.jenisKelamin === 'Putra' ? 'text-blue-500' : 'text-rose-500'}`}>
-                          {p.jenisKelamin === 'Putra' ? '👦' : '👧'}
-                        </span>
-                        <span>{p.namaPangkalan}</span>
-                      </td>
-                      <td className="p-3">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700">
-                          {p.tingkatan || 'Penggalang SD (SD/MI)'}
-                        </span>
-                      </td>
-                      <td className="p-3">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          p.jenisKelamin === 'Putra' 
-                            ? 'bg-blue-50 text-blue-800 dark:bg-blue-950/30 dark:text-blue-400' 
-                            : 'bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-400'
-                        }`}>
-                          {p.jenisKelamin === 'Putra' ? 'Putra (Pa)' : 'Putri (Pi)'}
-                        </span>
-                      </td>
-                      <td className="p-3 font-mono text-zinc-400">{p.tanggalDaftar}</td>
-                      <td className="p-3">
-                        <span className={`inline-block w-2.5 h-2.5 rounded-full ${p.statusAktif ? 'bg-emerald-500' : 'bg-zinc-300'}`}></span>
-                      </td>
-                      <td className="p-3">
-                        <div className="flex items-center justify-center gap-2">
-                          <button
-                            onClick={() => setViewingPangkalan(p)}
-                            className="p-1.5 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/30 dark:hover:bg-indigo-900/40 rounded text-indigo-600 dark:text-indigo-400"
-                            title="Lihat Data Pangkalan (Pembina & Anggota)"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => setSelectedPesertaForQr(p)}
-                            className="p-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 rounded text-zinc-600 dark:text-zinc-300"
-                            title="Tampilkan & Cetak QR"
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => handleOpenPesertaModal('edit', p)}
-                            className="p-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 rounded text-zinc-600 dark:text-zinc-300"
-                            title="Edit"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => handleDeletePeserta(p.idPeserta)}
-                            className="p-1.5 bg-red-50 hover:bg-red-100 dark:bg-red-950/30 dark:hover:bg-red-900/40 text-red-600 rounded"
-                            title="Hapus"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-
-                  {filteredPeserta.length === 0 && (
-                    <tr>
-                      <td colSpan={6} className="p-6 text-center text-zinc-400 italic">
+                  {filteredPeserta.length > 0 ? (
+                    filteredPeserta.map((p) => (
+                      <tr key={p.idPeserta} className={`hover:bg-zinc-50/50 dark:hover:bg-zinc-800/40 border-l-4 ${
+                        p.jenisKelamin === 'Putra' ? 'border-l-blue-500' : 'border-l-rose-500'
+                      }`}>
+                        <td className="p-3 font-bold font-mono text-emerald-800 dark:text-emerald-500">{p.idPeserta}</td>
+                        <td className="p-3 font-semibold flex items-center gap-2">
+                          <span className={`text-base ${p.jenisKelamin === 'Putra' ? 'text-blue-500' : 'text-rose-500'}`}>
+                            {p.jenisKelamin === 'Putra' ? '👦' : '👧'}
+                          </span>
+                          <span>{p.namaPangkalan}</span>
+                        </td>
+                        <td className="p-3">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700">
+                            {p.tingkatan || 'Penggalang SD (SD/MI)'}
+                          </span>
+                        </td>
+                        <td className="p-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            p.jenisKelamin === 'Putra' 
+                              ? 'bg-blue-50 text-blue-800 dark:bg-blue-950/30 dark:text-blue-400' 
+                              : 'bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-400'
+                          }`}>
+                            {p.jenisKelamin === 'Putra' ? 'Putra (Pa)' : 'Putri (Pi)'}
+                          </span>
+                        </td>
+                        <td className="p-3 font-mono text-zinc-400">{p.tanggalDaftar}</td>
+                        <td className="p-3">
+                          <span className={`inline-block w-2.5 h-2.5 rounded-full ${p.statusAktif ? 'bg-emerald-500' : 'bg-zinc-300'}`}></span>
+                        </td>
+                        <td className="p-3">
+                          <div className="flex items-center justify-center gap-2">
+                            <button
+                              onClick={() => setViewingPangkalan(p)}
+                              className="p-1.5 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/30 dark:hover:bg-indigo-900/40 rounded text-indigo-600 dark:text-indigo-400"
+                              title="Lihat Data Pangkalan (Pembina & Anggota)"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => setSelectedPesertaForQr(p)}
+                              className="p-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 rounded text-zinc-600 dark:text-zinc-300"
+                              title="Tampilkan & Cetak QR"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleOpenPesertaModal('edit', p)}
+                              className="p-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 rounded text-zinc-600 dark:text-zinc-300"
+                              title="Edit"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleDeletePeserta(p.idPeserta)}
+                              className="p-1.5 bg-red-50 hover:bg-red-100 dark:bg-red-950/30 dark:hover:bg-red-900/40 text-red-600 rounded"
+                              title="Hapus"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr key="empty-filtered-peserta">
+                      <td colSpan={7} className="p-6 text-center text-zinc-400 italic">
                         Tidak ada data peserta ditemukan...
                       </td>
                     </tr>
@@ -1614,7 +1663,7 @@ export default function AdminPanel({
                                 </thead>
                                 <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 text-zinc-700 dark:text-zinc-300">
                                   {detail.anggota.map((ang, idx) => (
-                                    <tr key={ang.id} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-900/30">
+                                    <tr key={ang.id || idx} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-900/30">
                                       <td className="p-3 text-center text-zinc-400 font-mono">{idx + 1}</td>
                                       <td className="p-3 font-mono font-bold text-emerald-700 dark:text-emerald-400">{ang.id}</td>
                                       <td className="p-3 font-semibold uppercase">{ang.nama}</td>
@@ -1841,8 +1890,8 @@ export default function AdminPanel({
                     <h4 className="text-base font-bold text-zinc-900 dark:text-zinc-100 mt-1">{keg.namaKegiatan}</h4>
                     
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-1 mt-3 text-xs text-zinc-500">
-                      <p>Hari: <b>{keg.hari}, {keg.tanggal}</b></p>
-                      <p>Waktu: {keg.jamMulai} - {keg.jamSelesai} WITA</p>
+                      <p>Hari: <b>{keg.hari}, {formatIndonesianDate(keg.tanggal)}</b></p>
+                      <p>Waktu: {formatIndonesianTime(keg.jamMulai)} - {formatIndonesianTime(keg.jamSelesai)} WITA</p>
                       <p>Lokasi: <b>{keg.lokasi}</b></p>
                     </div>
                   </div>
@@ -2138,6 +2187,16 @@ export default function AdminPanel({
               </div>
 
               <div className="flex gap-2">
+                {onPullData && (
+                  <button
+                    onClick={handleManualSync}
+                    disabled={isManualSyncing}
+                    className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold py-2 px-3 rounded-xl flex items-center gap-1 transition-colors"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${isManualSyncing ? 'animate-spin' : ''}`} />
+                    {isManualSyncing ? 'Menarik...' : 'Tarik Data Terbaru'}
+                  </button>
+                )}
                 <button
                   onClick={handlePrintLaporan}
                   className="bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 text-xs font-bold py-2 px-3 rounded-xl flex items-center gap-1 transition-colors"
@@ -2214,28 +2273,28 @@ export default function AdminPanel({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 text-zinc-700 dark:text-zinc-300">
-                  {filteredKehadiranReport.map((log) => (
-                    <tr key={log.id} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/40 animate-fade-in">
-                      <td className="p-3 font-mono text-zinc-400">{log.tanggal} &bull; {log.jam}</td>
-                      <td className="p-3 font-bold font-mono text-emerald-800 dark:text-emerald-500">{log.idPeserta}</td>
-                      <td className="p-3 font-semibold">{log.namaPangkalan}</td>
-                      <td className="p-3">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          log.jenisKelamin === 'Putra' 
-                            ? 'bg-blue-50 text-blue-800 dark:bg-blue-950/30' 
-                            : 'bg-rose-50 text-rose-800 dark:bg-rose-950/30'
-                        }`}>
-                          {log.jenisKelamin === 'Putra' ? 'Putra' : 'Putri'}
-                        </span>
-                      </td>
-                      <td className="p-3 font-semibold text-zinc-800 dark:text-zinc-200">{log.namaKegiatan}</td>
-                      <td className="p-3 text-emerald-700 font-bold font-mono">✔ {log.statusHadir}</td>
-                      <td className="p-3 text-zinc-400 font-mono text-[11px]">{log.petugas}</td>
-                    </tr>
-                  ))}
-
-                  {filteredKehadiranReport.length === 0 && (
-                    <tr>
+                  {filteredKehadiranReport.length > 0 ? (
+                    filteredKehadiranReport.map((log, index) => (
+                      <tr key={log.id || `${log.idPeserta}_${log.idKegiatan}_${index}`} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/40 animate-fade-in">
+                        <td className="p-3 font-mono text-zinc-400">{formatIndonesianDate(log.tanggal)} &bull; {formatIndonesianTime(log.jam)} WITA</td>
+                        <td className="p-3 font-bold font-mono text-emerald-800 dark:text-emerald-500">{log.idPeserta}</td>
+                        <td className="p-3 font-semibold">{log.namaPangkalan}</td>
+                        <td className="p-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            log.jenisKelamin === 'Putra' 
+                              ? 'bg-blue-50 text-blue-800 dark:bg-blue-950/30' 
+                              : 'bg-rose-50 text-rose-800 dark:bg-rose-950/30'
+                          }`}>
+                            {log.jenisKelamin === 'Putra' ? 'Putra' : 'Putri'}
+                          </span>
+                        </td>
+                        <td className="p-3 font-semibold text-zinc-800 dark:text-zinc-200">{log.namaKegiatan}</td>
+                        <td className="p-3 text-emerald-700 font-bold font-mono">✔ {log.statusHadir}</td>
+                        <td className="p-3 text-zinc-400 font-mono text-[11px]">{log.petugas}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr key="empty-filtered-kehadiran-report">
                       <td colSpan={7} className="p-6 text-center text-zinc-400 italic">
                         Tidak ada riwayat log absensi sesuai filter...
                       </td>
@@ -2351,7 +2410,7 @@ export default function AdminPanel({
                             Target: {ann.tingkatanTarget}
                           </span>
                           <span className="text-[10px] text-zinc-400 font-mono ml-auto">
-                            {ann.tanggal} {ann.jam} WITA
+                            {formatIndonesianDate(ann.tanggal)} &bull; {formatIndonesianTime(ann.jam)} WITA
                           </span>
                         </div>
 
@@ -2741,7 +2800,7 @@ export default function AdminPanel({
                               {doc.tingkatan}
                             </span>
                           </td>
-                          <td className="p-3 font-mono text-zinc-400">{doc.tanggalUpload}</td>
+                          <td className="p-3 font-mono text-zinc-400">{formatIndonesianDate(doc.tanggalUpload)}</td>
                           <td className="p-3">
                             <a
                               href={doc.linkDrive}
@@ -2774,7 +2833,7 @@ export default function AdminPanel({
                         </tr>
                       ))
                     ) : (
-                      <tr>
+                      <tr key="empty-documents-list">
                         <td colSpan={5} className="p-12 text-center text-zinc-400 italic">
                           <FileText className="w-8 h-8 text-zinc-300 dark:text-zinc-600 mx-auto mb-2" />
                           <p className="font-bold text-zinc-700 dark:text-zinc-300">Dokumen tidak ditemukan</p>
@@ -3224,7 +3283,7 @@ export default function AdminPanel({
                   {printTarget.data.length > 0 ? (
                     printTarget.data.map((log: any, index: number) => (
                       <tr key={index} className="border border-zinc-200 hover:bg-zinc-50">
-                        <td className="p-2 border border-zinc-200 font-mono text-[11px]">{log.tanggal} - {log.jam}</td>
+                        <td className="p-2 border border-zinc-200 font-mono text-[11px]">{formatIndonesianDate(log.tanggal)} &bull; {formatIndonesianTime(log.jam)} WITA</td>
                         <td className="p-2 border border-zinc-200 font-mono font-bold text-emerald-800">{log.idPeserta}</td>
                         <td className="p-2 border border-zinc-200 font-bold">{log.namaPangkalan}</td>
                         <td className="p-2 border border-zinc-200">{log.jenisKelamin === 'Putra' ? 'Putra' : 'Putri'}</td>
@@ -3234,7 +3293,7 @@ export default function AdminPanel({
                       </tr>
                     ))
                   ) : (
-                    <tr>
+                    <tr key="empty-print-target-list">
                       <td colSpan={7} className="p-8 text-center italic text-zinc-400 border border-zinc-200">
                         Tidak ada riwayat log absensi sesuai filter...
                       </td>

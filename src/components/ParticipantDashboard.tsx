@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Calendar, CheckCircle2, XCircle, Clock, MapPin, Award, ArrowLeft, Download, Bell, HelpCircle, Volume2, Megaphone, FileText, QrCode, History, Users, Maximize2, ExternalLink } from 'lucide-react';
-import { Peserta, Kegiatan, Kehadiran, AppSettings, Pengumuman, PangkalanDetail, AnggotaPramuka, DokumenKegiatan } from '../types';
+import { Peserta, Kegiatan, Kehadiran, AppSettings, Pengumuman, PangkalanDetail, AnggotaPramuka, DokumenKegiatan, formatIndonesianDate, formatIndonesianTime } from '../types';
 import { speakIndonesianText } from '../lib/tts';
 import { generateKartuAbsenPDF, generateBulkIdCardsPDF } from '../lib/pdf';
 import { User, Plus, Trash2, Save, RefreshCw, Smartphone, Check, AlertCircle, Printer } from 'lucide-react';
@@ -20,6 +20,7 @@ interface ParticipantDashboardProps {
   pangkalanDetails: PangkalanDetail[];
   onUpdatePangkalanDetails: React.Dispatch<React.SetStateAction<PangkalanDetail[]>>;
   onLogout: () => void;
+  onPullData?: (silent?: boolean) => Promise<boolean>;
 }
 
 export default function ParticipantDashboard({
@@ -31,9 +32,24 @@ export default function ParticipantDashboard({
   documents,
   pangkalanDetails,
   onUpdatePangkalanDetails,
-  onLogout
+  onLogout,
+  onPullData
 }: ParticipantDashboardProps) {
   const [activeTab, setActiveTab] = useState<'ringkasan' | 'jadwal' | 'riwayat' | 'pangkalan_admin' | 'dokumen'>('ringkasan');
+  
+  const [isManualSyncing, setIsManualSyncing] = useState(false);
+
+  const handleManualSync = async () => {
+    if (!onPullData) return;
+    setIsManualSyncing(true);
+    try {
+      await onPullData(false);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsManualSyncing(false);
+    }
+  };
   
   // Local playing audio state
   const [playingId, setPlayingId] = useState<string | null>(null);
@@ -326,7 +342,7 @@ export default function ParticipantDashboard({
                       Tingkat: {ann.tingkatanTarget}
                     </span>
                     <span className="text-[10px] text-zinc-400 font-mono font-medium">
-                      {ann.tanggal} {ann.jam} WITA &bull; Oleh {ann.dibuatOleh}
+                      {formatIndonesianDate(ann.tanggal)} &bull; {formatIndonesianTime(ann.jam)} WITA &bull; Oleh {ann.dibuatOleh}
                     </span>
                   </div>
                   <h4 className="text-xs font-black text-zinc-800 dark:text-zinc-100 uppercase tracking-tight">
@@ -586,7 +602,7 @@ export default function ParticipantDashboard({
                       <Clock className="w-4 h-4 text-emerald-400 shrink-0" />
                       <div>
                         <span className="block text-zinc-400 text-[10px]">WAKTU MULAI:</span>
-                        <span className="font-semibold">{nextEvent.hari}, {nextEvent.jamMulai} WITA</span>
+                        <span className="font-semibold">{nextEvent.hari}, {formatIndonesianTime(nextEvent.jamMulai)} WITA</span>
                       </div>
                     </div>
                   </div>
@@ -636,7 +652,7 @@ export default function ParticipantDashboard({
                       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-xs text-zinc-500">
                         <span className="flex items-center gap-1">
                           <Clock className="w-3.5 h-3.5 text-zinc-400" />
-                          {item.hari}, {item.jamMulai} - {item.jamSelesai} WITA
+                          {item.hari}, {formatIndonesianTime(item.jamMulai)} - {formatIndonesianTime(item.jamSelesai)} WITA
                         </span>
                         <span className="flex items-center gap-1">
                           <MapPin className="w-3.5 h-3.5 text-zinc-400" />
@@ -660,9 +676,21 @@ export default function ParticipantDashboard({
       {/* TAB CONTENT: RIWAYAT */}
       {activeTab === 'riwayat' && (
         <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-100 dark:border-zinc-800 p-6 shadow-sm" id="tab-participant-history">
-          <h3 className="font-bold text-sm tracking-wider text-zinc-700 dark:text-zinc-300 uppercase mb-4">
-            Riwayat Log Absensi Kegiatan Anda
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+            <h3 className="font-bold text-sm tracking-wider text-zinc-700 dark:text-zinc-300 uppercase">
+              Riwayat Log Absensi Kegiatan Anda
+            </h3>
+            {onPullData && (
+              <button
+                onClick={handleManualSync}
+                disabled={isManualSyncing}
+                className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold py-1.5 px-3 rounded-xl flex items-center gap-1.5 transition-colors animate-fade-in"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isManualSyncing ? 'animate-spin' : ''}`} />
+                {isManualSyncing ? 'Menarik...' : 'Tarik Data Terbaru'}
+              </button>
+            )}
+          </div>
 
           <div className="space-y-3">
             {finishedKegiatans.map((item) => {
@@ -689,7 +717,7 @@ export default function ParticipantDashboard({
                     <div>
                       <h4 className="text-sm font-black text-white">{item.namaKegiatan}</h4>
                       <p className="text-[11px] text-zinc-400 font-mono mt-0.5">
-                        Agenda Selesai &bull; Hari {item.hari}, {item.tanggal}
+                        Agenda Selesai &bull; Hari {item.hari}, {formatIndonesianDate(item.tanggal)}
                       </p>
                     </div>
                   </div>
@@ -698,7 +726,7 @@ export default function ParticipantDashboard({
                     {hasCheckedIn ? (
                       <div>
                         <span className="text-emerald-400 font-extrabold block tracking-wider">✔ HADIR</span>
-                        <span className="text-[10px] text-zinc-500 block mt-0.5">Jam: {hasCheckedIn.jam} WITA</span>
+                        <span className="text-[10px] text-zinc-500 block mt-0.5">Jam: {formatIndonesianTime(hasCheckedIn.jam)} WITA</span>
                       </div>
                     ) : (
                       <div>
@@ -953,10 +981,10 @@ export default function ParticipantDashboard({
                         </thead>
                         <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60 text-xs">
                           {myDetail.anggota.map((ang, idx) => (
-                            <tr key={ang.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-850/20 transition-colors">
+                            <tr key={ang.id || idx} className="group hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors">
                               <td className="py-3 pl-2 font-mono text-zinc-400 font-bold">{idx + 1}</td>
-                              <td className="py-3 font-semibold text-zinc-800 dark:text-zinc-200">{ang.nama}</td>
-                              <td className="py-3 text-zinc-500 dark:text-zinc-400">
+                              <td className="py-3 font-semibold text-zinc-850 dark:text-zinc-100 group-hover:text-zinc-950 dark:group-hover:text-white">{ang.nama}</td>
+                              <td className="py-3 text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-800 dark:group-hover:text-zinc-200">
                                 {ang.tempatLahir}, {new Date(ang.tanggalLahir).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}
                               </td>
                               <td className="py-3 pr-2 text-right">
@@ -977,7 +1005,7 @@ export default function ParticipantDashboard({
                     {/* Mobile Card List View */}
                     <div className="block md:hidden space-y-3">
                       {myDetail.anggota.map((ang, idx) => (
-                        <div key={ang.id} className="p-4 bg-zinc-50 dark:bg-zinc-850/30 rounded-xl border border-zinc-150 dark:border-zinc-800/80 flex items-center justify-between gap-3 shadow-sm">
+                        <div key={ang.id || idx} className="p-4 bg-zinc-50 dark:bg-zinc-850/30 rounded-xl border border-zinc-150 dark:border-zinc-800/80 flex items-center justify-between gap-3 shadow-sm">
                           <div className="space-y-1">
                             <div className="flex items-center gap-2">
                               <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300 font-mono">
@@ -1059,7 +1087,7 @@ export default function ParticipantDashboard({
                             Akses: {doc.tingkatan}
                           </span>
                           <span className="text-zinc-300 dark:text-zinc-700 text-[10px]">&bull;</span>
-                          <span className="text-[10px] text-zinc-400 font-mono font-medium">Uploaded: {doc.tanggalUpload}</span>
+                          <span className="text-[10px] text-zinc-400 font-mono font-medium">Uploaded: {formatIndonesianDate(doc.tanggalUpload)}</span>
                         </div>
                       </div>
                     </div>

@@ -100,3 +100,88 @@ export interface DokumenKegiatan {
   tanggalUpload: string;
 }
 
+export function formatIndonesianDate(dateStr: string): string {
+  if (!dateStr) return '';
+  
+  // If it's already in Indonesian format or contains alphabet, return as is
+  if (/[a-zA-Z]/.test(dateStr) && !dateStr.includes('T') && !dateStr.includes('Z')) {
+    return dateStr;
+  }
+
+  try {
+    let d: Date;
+    // Check if format is YYYY-MM-DD without time info
+    const simpleYMD = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (simpleYMD) {
+      const year = parseInt(simpleYMD[1], 10);
+      const month = parseInt(simpleYMD[2], 10) - 1;
+      const day = parseInt(simpleYMD[3], 10);
+      d = new Date(year, month, day);
+    } else {
+      d = new Date(dateStr);
+    }
+
+    if (isNaN(d.getTime())) {
+      return dateStr;
+    }
+
+    const day = d.getDate();
+    const month = d.getMonth();
+    const year = d.getFullYear();
+
+    const months = [
+      "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+      "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+    ];
+
+    return `${day} ${months[month]} ${year}`;
+  } catch (e) {
+    return dateStr;
+  }
+}
+
+export function formatIndonesianTime(timeStr: string): string {
+  if (!timeStr) return '';
+  const str = String(timeStr).trim();
+  
+  // 1. Simple HH:MM or HH.MM format
+  const simpleMatch = str.match(/^(\d{1,2})[:.](\d{2})$/);
+  if (simpleMatch) {
+    return `${simpleMatch[1].padStart(2, '0')}:${simpleMatch[2]}`;
+  }
+
+  // 2. HH:MM:SS or HH.MM.SS format
+  const withSecsMatch = str.match(/^(\d{1,2})[:.](\d{2})[:.](\d{2})$/);
+  if (withSecsMatch) {
+    return `${withSecsMatch[1].padStart(2, '0')}:${withSecsMatch[2]}`;
+  }
+
+  // 3. ISO/ISO-like containing "T"
+  if (str.includes('T')) {
+    try {
+      const date = new Date(str);
+      if (!isNaN(date.getTime())) {
+        let hours = date.getHours();
+        let minutes = date.getMinutes();
+        if (date.getFullYear() === 1899) {
+          const corrected = new Date(date.getTime() + 343000);
+          hours = corrected.getHours();
+          minutes = corrected.getMinutes();
+        }
+        return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+      }
+    } catch (e) {
+      // Fallback
+    }
+  }
+
+  // 4. Fallback search for any HH:MM in the string
+  const regexMatch = str.match(/(\d{1,2})[:.](\d{2})/);
+  if (regexMatch) {
+    return `${regexMatch[1].padStart(2, '0')}:${regexMatch[2]}`;
+  }
+
+  return str;
+}
+
+

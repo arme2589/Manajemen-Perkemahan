@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Shield, Users, Trophy, Radio, Clock, Calendar, CheckCircle, Navigation } from 'lucide-react';
-import { Peserta, Kegiatan, Kehadiran, AppSettings } from '../types';
+import { Peserta, Kegiatan, Kehadiran, AppSettings, formatIndonesianDate, formatIndonesianTime } from '../types';
 
 interface PublicDashboardProps {
   peserta: Peserta[];
@@ -188,7 +188,7 @@ export default function PublicDashboard({ peserta, kegiatan, kehadiran, settings
                             Lokasi: <b>{evt.lokasi}</b>
                           </p>
                           <p className="text-xs text-zinc-400 mt-0.5 font-mono">
-                            Jam: {evt.jamMulai} - {evt.jamSelesai} WITA
+                            Jam: {formatIndonesianTime(evt.jamMulai)} - {formatIndonesianTime(evt.jamSelesai)} WITA
                           </p>
                           
                           {/* Visual progress of scan */}
@@ -233,14 +233,14 @@ export default function PublicDashboard({ peserta, kegiatan, kehadiran, settings
                 {nextEvent ? (
                   <div className="bg-zinc-950/80 border border-amber-950 p-4 rounded-xl">
                     <span className="text-[9px] font-mono tracking-wider bg-amber-950/80 text-amber-400 px-2 py-0.5 rounded uppercase">
-                      HARI {nextEvent.hari.toUpperCase()}, {nextEvent.tanggal}
+                      HARI {nextEvent.hari.toUpperCase()}, {formatIndonesianDate(nextEvent.tanggal)}
                     </span>
                     <h4 className="text-base font-black text-amber-400 mt-2 leading-tight">{nextEvent.namaKegiatan}</h4>
                     <p className="text-xs text-zinc-400 mt-1">
                       Lokasi: <b>{nextEvent.lokasi}</b>
                     </p>
                     <p className="text-xs text-zinc-500 font-mono mt-0.5">
-                      Rencana Mulai: {nextEvent.jamMulai} WITA
+                      Rencana Mulai: {formatIndonesianTime(nextEvent.jamMulai)} WITA
                     </p>
                     
                     {/* Visual Countdown representation */}
@@ -398,7 +398,7 @@ export default function PublicDashboard({ peserta, kegiatan, kehadiran, settings
                         </span>
                       </div>
                       <div className="text-right shrink-0">
-                        <span className="text-[10px] font-mono text-amber-400">{scan.jam}</span>
+                        <span className="text-[10px] font-mono text-amber-400">{formatIndonesianTime(scan.jam)}</span>
                         <span className="text-[8px] text-zinc-600 block uppercase">Log</span>
                       </div>
                     </div>

@@ -168,69 +168,95 @@ export default function App() {
   const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isInitialMount = useRef<boolean>(true);
 
+  // A unified helper to pull data from Spreadsheet
+  const handlePullData = async (silent: boolean = false): Promise<boolean> => {
+    try {
+      console.log("Menarik data terbaru dari Google Spreadsheet...");
+      const pullUrl = `${REALTIME_GAS_URL}?action=getCoreData`;
+      const response = await fetch(pullUrl, { method: 'GET' });
+      const data = await response.json();
+      
+      if (data && data.status === 'success') {
+        const hasSpreadsheetData = 
+          (data.peserta && data.peserta.length > 0) || 
+          (data.kegiatan && data.kegiatan.length > 0) ||
+          (data.kehadiran && data.kehadiran.length > 0);
+          
+        if (hasSpreadsheetData) {
+          if (data.peserta) setPeserta(data.peserta);
+          if (data.kegiatan) {
+            const normalized = data.kegiatan.map((k: any) => ({
+              ...k,
+              jamMulai: initParseToHHMM(k.jamMulai),
+              jamSelesai: initParseToHHMM(k.jamSelesai)
+            }));
+            setKegiatan(normalized);
+          }
+          if (data.kehadiran) setKehadiran(data.kehadiran);
+          if (data.dokumen) setDocuments(data.dokumen);
+          if (data.pengumuman) setAnnouncements(data.pengumuman);
+          if (data.pangkalanDetails) setPangkalanDetails(data.pangkalanDetails);
+          if (data.admins && data.admins.length > 0) setAdmins(data.admins);
+          if (data.identitasEvent) {
+            setSettings(prev => ({
+              ...prev,
+              namaEvent: data.identitasEvent.namaEvent || prev.namaEvent,
+              kwartir: data.identitasEvent.kwartir || prev.kwartir,
+              lokasiEvent: data.identitasEvent.lokasiEvent || prev.lokasiEvent,
+              pelaksanaEvent: data.identitasEvent.pelaksanaEvent || prev.pelaksanaEvent
+            }));
+          }
+          if (!silent) {
+            triggerToast('success', "Data terbaru berhasil ditarik dari Google Spreadsheet.");
+          }
+          return true;
+        }
+      }
+      return false;
+    } catch (err) {
+      console.warn("Gagal sinkronisasi data:", err);
+      if (!silent) {
+        triggerToast('error', "Gagal memperbarui data dari Google Spreadsheet.");
+      }
+      return false;
+    }
+  };
+
   // 1. Startup Sync: Pull existing remote data OR Seed empty Spreadsheet with initial default app data
   useEffect(() => {
     const fetchAndSyncStartup = async () => {
       try {
         console.log("Memulai sinkronisasi startup dengan Google Spreadsheet...");
-        const pullUrl = `${REALTIME_GAS_URL}?action=getCoreData`;
-        const response = await fetch(pullUrl, { method: 'GET' });
-        const data = await response.json();
-        
-        if (data && data.status === 'success') {
-          const hasSpreadsheetData = 
-            (data.peserta && data.peserta.length > 0) || 
-            (data.kegiatan && data.kegiatan.length > 0) ||
-            (data.kehadiran && data.kehadiran.length > 0);
-            
-          if (hasSpreadsheetData) {
-            console.log("Data ditemukan di Google Spreadsheet. Menyelaraskan database lokal...");
-            if (data.peserta) setPeserta(data.peserta);
-            if (data.kegiatan) setKegiatan(data.kegiatan);
-            if (data.kehadiran) setKehadiran(data.kehadiran);
-            if (data.dokumen) setDocuments(data.dokumen);
-            if (data.pengumuman) setAnnouncements(data.pengumuman);
-            if (data.pangkalanDetails) setPangkalanDetails(data.pangkalanDetails);
-            if (data.admins && data.admins.length > 0) setAdmins(data.admins);
-            if (data.identitasEvent) {
-              setSettings(prev => ({
-                ...prev,
-                namaEvent: data.identitasEvent.namaEvent || prev.namaEvent,
-                kwartir: data.identitasEvent.kwartir || prev.kwartir,
-                lokasiEvent: data.identitasEvent.lokasiEvent || prev.lokasiEvent,
-                pelaksanaEvent: data.identitasEvent.pelaksanaEvent || prev.pelaksanaEvent
-              }));
-            }
-            
-            triggerToast('success', "Database Tersinkronisasi: Mengambil data terbaru dari Google Spreadsheet.");
-          } else {
-            // Spreadsheet is empty! Let's seed it immediately with default local data
-            console.log("Google Spreadsheet terdeteksi kosong. Mengunggah data awal aplikasi...");
-            const payload = {
-              action: "saveAllData",
-              pesertaListJson: JSON.stringify(peserta),
-              kegiatanListJson: JSON.stringify(kegiatan),
-              kehadiranListJson: JSON.stringify(kehadiran),
-              adminListJson: JSON.stringify(admins),
-              pangkalanDetailsJson: JSON.stringify(pangkalanDetails),
-              dokumenListJson: JSON.stringify(documents),
-              pengumumanListJson: JSON.stringify(announcements),
-              identitasEventJson: JSON.stringify({
-                namaEvent: settings.namaEvent,
-                kwartir: settings.kwartir,
-                lokasiEvent: settings.lokasiEvent || "",
-                pelaksanaEvent: settings.pelaksanaEvent || ""
-              })
-            };
-            
-            await fetch(REALTIME_GAS_URL, {
-              method: 'POST',
-              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-              body: JSON.stringify(payload)
-            });
-            console.log("Berhasil mengunggah data awal aplikasi ke Google Spreadsheet.");
-            triggerToast('success', "Spreadsheet Siap! Data awal aplikasi berhasil diunggah ke Google Drive.");
-          }
+        const pulled = await handlePullData(true);
+        if (!pulled) {
+          // Spreadsheet is empty! Let's seed it immediately with default local data
+          console.log("Google Spreadsheet terdeteksi kosong. Mengunggah data awal aplikasi...");
+          const payload = {
+            action: "saveAllData",
+            pesertaListJson: JSON.stringify(peserta),
+            kegiatanListJson: JSON.stringify(kegiatan),
+            kehadiranListJson: JSON.stringify(kehadiran),
+            adminListJson: JSON.stringify(admins),
+            pangkalanDetailsJson: JSON.stringify(pangkalanDetails),
+            dokumenListJson: JSON.stringify(documents),
+            pengumumanListJson: JSON.stringify(announcements),
+            identitasEventJson: JSON.stringify({
+              namaEvent: settings.namaEvent,
+              kwartir: settings.kwartir,
+              lokasiEvent: settings.lokasiEvent || "",
+              pelaksanaEvent: settings.pelaksanaEvent || ""
+            })
+          };
+          
+          await fetch(REALTIME_GAS_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          });
+          console.log("Berhasil mengunggah data awal aplikasi ke Google Spreadsheet.");
+          triggerToast('success', "Spreadsheet Siap! Data awal aplikasi berhasil diunggah ke Google Drive.");
+        } else {
+          triggerToast('success', "Database Tersinkronisasi: Mengambil data terbaru dari Google Spreadsheet.");
         }
       } catch (err) {
         console.warn("Gagal sinkronisasi otomatis startup (CORS atau koneksi offline):", err);
@@ -289,8 +315,12 @@ export default function App() {
   // Global helper to add audit logs
   const handleAddAuditLog = (aktivitas: string, detail: string) => {
     const now = new Date();
+    const maxAudNum = auditLogs.reduce((max, log) => {
+      const num = parseInt(log.id.replace('AUD', ''), 10);
+      return !isNaN(num) && num > max ? num : max;
+    }, 0);
     const newLog: AuditLog = {
-      id: `AUD${String(auditLogs.length + 1).padStart(3, '0')}`,
+      id: `AUD${String(maxAudNum + 1).padStart(3, '0')}`,
       timestamp: `${now.toISOString().split('T')[0]} ${now.toTimeString().split(' ')[0]}`,
       pengguna: currentAdmin ? currentAdmin.nama : currentPeserta ? currentPeserta.namaPangkalan : 'Sistem',
       aktivitas,
@@ -765,6 +795,7 @@ export default function App() {
               onUpdateDocuments={setDocuments}
               onAddAuditLog={handleAddAuditLog}
               onLogout={handleLogout}
+              onPullData={handlePullData}
             />
           </div>
         )}
@@ -781,6 +812,7 @@ export default function App() {
             pangkalanDetails={pangkalanDetails}
             onUpdatePangkalanDetails={setPangkalanDetails}
             onLogout={handleLogout}
+            onPullData={handlePullData}
           />
         )}
 

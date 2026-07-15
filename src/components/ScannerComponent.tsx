@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { Camera, RefreshCw, Volume2, VolumeX, ShieldAlert, Sparkles, AlertCircle, WifiOff, Wifi, CornerDownLeft, Upload, Image, Keyboard, Barcode, Check } from 'lucide-react';
-import { Kegiatan, Peserta, Kehadiran } from '../types';
+import { Kegiatan, Peserta, Kehadiran, formatIndonesianTime } from '../types';
 import { speakIndonesianText } from '../lib/tts';
 
 interface ScannerComponentProps {
@@ -1138,7 +1138,7 @@ export default function ScannerComponent({
                 </div>
                 <div>
                   <span className="text-emerald-400 block font-mono">WAKTU:</span>
-                  <span className="font-semibold">{activeKegiatan.hari}, {activeKegiatan.jamMulai} - {activeKegiatan.jamSelesai} WITA</span>
+                  <span className="font-semibold">{activeKegiatan.hari}, {formatIndonesianTime(activeKegiatan.jamMulai)} - {formatIndonesianTime(activeKegiatan.jamSelesai)} WITA</span>
                 </div>
               </div>
             </div>
