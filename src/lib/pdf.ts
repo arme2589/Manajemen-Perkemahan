@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import { Peserta, Kehadiran, AnggotaPramuka, Kegiatan, AppSettings } from '../types';
+import { Peserta, Kehadiran, AnggotaPramuka, Kegiatan, AppSettings, formatIndonesianDate } from '../types';
 
 // Helper to load image as base64
 async function getBase64ImageFromUrl(imageUrl: string): Promise<string> {
@@ -38,6 +38,36 @@ export async function generateKartuAbsenPDF(peserta: Peserta, settings?: AppSett
   const eventLocation = settings?.lokasiEvent || "Bumi Perkemahan Bulukumpa";
   const eventOrganizer = settings?.pelaksanaEvent || "Kwartir Ranting Gerakan Pramuka Bulukumpa";
 
+  // Determine card-specific color nuance (Cokelat/Brown for Pembina, Hijau for Penggalang SD, Biru for Penggalang SMP, Orange for Penegak SMA)
+  let palette = {
+    primary: [6, 95, 70],      // Default Emerald Green (Penggalang SD)
+    bgLight: [236, 253, 245],   // Light Green
+    labelDark: [6, 78, 59]      // Dark Green
+  };
+
+  if (peserta.tingkatan) {
+    const upTingkatan = peserta.tingkatan.toUpperCase();
+    if (upTingkatan.includes('SMP')) {
+      palette = {
+        primary: [30, 64, 175],   // Biru (Royal Blue / Blue-800)
+        bgLight: [239, 246, 255],  // Light Blue-50 tint
+        labelDark: [30, 58, 138]   // Dark Blue text
+      };
+    } else if (upTingkatan.includes('SMA') || upTingkatan.includes('SMK') || upTingkatan.includes('MA') || upTingkatan.includes('PENEGAK')) {
+      palette = {
+        primary: [194, 65, 12],   // Orange (Orange-700)
+        bgLight: [254, 243, 232],  // Light Orange-50 tint
+        labelDark: [154, 52, 18]   // Dark Orange text
+      };
+    } else {
+      palette = {
+        primary: [6, 95, 70],     // Hijau (Emerald Green)
+        bgLight: [236, 253, 245],  // Light Green-50 tint
+        labelDark: [6, 78, 59]     // Dark Green text
+      };
+    }
+  }
+
   // A6: 105mm width, 148mm height
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -49,12 +79,12 @@ export async function generateKartuAbsenPDF(peserta: Peserta, settings?: AppSett
   const h = 148;
 
   // 1. Draw outer background/card frame (A6 canvas with 5mm margin)
-  doc.setDrawColor(6, 95, 70); // Emerald green border
+  doc.setDrawColor(palette.primary[0], palette.primary[1], palette.primary[2]);
   doc.setLineWidth(1.5);
   doc.roundedRect(5, 5, w - 10, h - 10, 6, 6, 'D');
 
   // 2. Draw Top Banner Block
-  doc.setFillColor(6, 95, 70); // Emerald Green
+  doc.setFillColor(palette.primary[0], palette.primary[1], palette.primary[2]);
   doc.roundedRect(8, 8, w - 16, 14, 3, 3, 'F');
 
   // Text inside Top Banner Block
@@ -66,10 +96,10 @@ export async function generateKartuAbsenPDF(peserta: Peserta, settings?: AppSett
   doc.setFontSize(6.5);
   doc.text(eventName.toUpperCase(), w / 2, 18.5, { align: 'center', maxWidth: w - 20 });
 
-  // 3. Pangkalan Name (Large, bold, dark grey)
+  // 3. Pangkalan Name (Large, bold, colored or dark grey based on palette)
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13);
-  doc.setTextColor(17, 24, 39); // Darkest grey
+  doc.setTextColor(palette.primary[0], palette.primary[1], palette.primary[2]); // Highlight in palette primary color
   // Word wrap if too long
   doc.text(peserta.namaPangkalan.toUpperCase(), w / 2, 31, { align: 'center', maxWidth: w - 20 });
 
@@ -110,8 +140,8 @@ export async function generateKartuAbsenPDF(peserta: Peserta, settings?: AppSett
   const gridW = w - 18;
   const gridX = 9;
 
-  // Draw light gray info background
-  doc.setFillColor(243, 244, 246);
+  // Draw light color info background matching nuance
+  doc.setFillColor(palette.bgLight[0], palette.bgLight[1], palette.bgLight[2]);
   doc.roundedRect(gridX, gridY, gridW, 30, 4, 4, 'F');
 
   // Table rows
@@ -119,20 +149,20 @@ export async function generateKartuAbsenPDF(peserta: Peserta, settings?: AppSett
   
   // Row 1: ID Peserta
   doc.setFont('helvetica', 'normal');
-  doc.setTextColor(107, 114, 128);
+  doc.setTextColor(palette.labelDark[0], palette.labelDark[1], palette.labelDark[2]);
   doc.text('ID PESERTA:', gridX + 4, gridY + 7);
   doc.setFont('helvetica', 'bold');
-  doc.setTextColor(6, 95, 70); // Emerald
+  doc.setTextColor(palette.primary[0], palette.primary[1], palette.primary[2]); // Highlight in primary color
   doc.text(peserta.idPeserta, gridX + gridW - 4, gridY + 7, { align: 'right' });
 
   // Line separator
-  doc.setDrawColor(229, 231, 235);
-  doc.setLineWidth(0.3);
+  doc.setDrawColor(palette.primary[0], palette.primary[1], palette.primary[2]);
+  doc.setLineWidth(0.15);
   doc.line(gridX + 4, gridY + 11, gridX + gridW - 4, gridY + 11);
 
   // Row 2: Regu/Kategori
   doc.setFont('helvetica', 'normal');
-  doc.setTextColor(107, 114, 128);
+  doc.setTextColor(palette.labelDark[0], palette.labelDark[1], palette.labelDark[2]);
   doc.text('KATEGORI:', gridX + 4, gridY + 16);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(17, 24, 39);
@@ -143,7 +173,7 @@ export async function generateKartuAbsenPDF(peserta: Peserta, settings?: AppSett
 
   // Row 3: Tingkatan
   doc.setFont('helvetica', 'normal');
-  doc.setTextColor(107, 114, 128);
+  doc.setTextColor(palette.labelDark[0], palette.labelDark[1], palette.labelDark[2]);
   doc.text('TINGKATAN:', gridX + 4, gridY + 25);
   doc.setFont('helvetica', 'bold');
   doc.text(peserta.tingkatan || 'Penggalang (SD/MI)', gridX + gridW - 4, gridY + 25, { align: 'right' });
@@ -361,7 +391,8 @@ export async function generateBulkIdCardsPDF(
   pembina: { nama: string; hp: string } | null,
   anggotaList: AnggotaPramuka[],
   jenisKelamin: 'Putra' | 'Putri',
-  settings?: AppSettings
+  settings?: AppSettings,
+  tingkatan?: string
 ): Promise<void> {
   const eventName = settings?.namaEvent || "Kemah Bakti & Lomba Pramuka Kwartir Bulukumpa";
   const eventLocation = settings?.lokasiEvent || "Bumi Perkemahan Bulukumpa";
@@ -408,18 +439,47 @@ export async function generateBulkIdCardsPDF(
     throw new Error("Tidak ada data Pembina atau Anggota Pramuka untuk dicetak!");
   }
 
-  // Pre-load the single pangkalan QR code (barcode equivalent for scanning)
-  let pangkalanQrBase64 = '';
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(idPeserta)}`;
-  try {
-    pangkalanQrBase64 = await getBase64ImageFromUrl(qrUrl);
-  } catch (err) {
-    console.error(`Gagal mengambil QR untuk pangkalan ${idPeserta}`, err);
-  }
-
   // Render each card in a 2x2 grid on A4
   for (let i = 0; i < cards.length; i++) {
     const card = cards[i];
+
+    // Determine card-specific color nuance (Cokelat/Brown for Pembina, Hijau for Penggalang SD, Biru for Penggalang SMP, Orange for Penegak SMA)
+    let palette = {
+      primary: [6, 95, 70],      // Default Emerald Green for Peserta (Penggalang SD)
+      bgLight: [236, 253, 245],   // Light Emerald Green-50 tint
+      labelDark: [6, 78, 59]      // Dark Emerald Green text
+    };
+
+    if (card.type === 'Pembina') {
+      palette = {
+        primary: [110, 68, 30],   // Cokelat (Scout/Chocolate Brown)
+        bgLight: [248, 240, 232],  // Light Cokelat tint
+        labelDark: [110, 68, 30]
+      };
+    } else if (tingkatan) {
+      const upTingkatan = tingkatan.toUpperCase();
+      if (upTingkatan.includes('SMP')) {
+        palette = {
+          primary: [30, 64, 175],   // Biru (Royal Blue / Blue-800)
+          bgLight: [239, 246, 255],  // Light Blue-50 tint
+          labelDark: [30, 58, 138]   // Dark Blue text
+        };
+      } else if (upTingkatan.includes('SMA') || upTingkatan.includes('SMK') || upTingkatan.includes('MA') || upTingkatan.includes('PENEGAK')) {
+        palette = {
+          primary: [194, 65, 12],   // Orange (Orange-700)
+          bgLight: [254, 243, 232],  // Light Orange-50 tint
+          labelDark: [154, 52, 18]   // Dark Orange text
+        };
+      } else {
+        // Defaults to Hijau for Penggalang SD (SD/MI)
+        palette = {
+          primary: [6, 95, 70],     // Hijau (Emerald Green)
+          bgLight: [236, 253, 245],  // Light Green-50 tint
+          labelDark: [6, 78, 59]     // Dark Green text
+        };
+      }
+    }
+
     const pageNum = Math.floor(i / 4);
     const pos = i % 4; // 0, 1, 2, 3 inside the page
 
@@ -443,115 +503,148 @@ export async function generateBulkIdCardsPDF(
     doc.setFillColor(252, 253, 252);
     doc.roundedRect(cardX, cardY, cardW, cardH, 5, 5, 'FD');
 
-    // Solid inner border with color according to type
-    if (card.type === 'Pembina') {
-      doc.setDrawColor(180, 83, 9); // Amber-gold for Pembina
-    } else {
-      doc.setDrawColor(6, 95, 70); // Emerald green for Peserta
-    }
+    // Solid inner border with color according to dynamic nuance palette
+    doc.setDrawColor(palette.primary[0], palette.primary[1], palette.primary[2]);
     doc.setLineWidth(1.2);
     doc.roundedRect(cardX + 2, cardY + 2, cardW - 4, cardH - 4, 4, 4, 'D');
 
     // 2. Header Banner Block
-    if (card.type === 'Pembina') {
-      doc.setFillColor(180, 83, 9); // Dark Gold / Amber
-    } else {
-      doc.setFillColor(6, 95, 70); // Emerald Green
-    }
-    doc.roundedRect(cardX + 3.5, cardY + 3.5, cardW - 7, 14, 2, 2, 'F');
+    doc.setFillColor(palette.primary[0], palette.primary[1], palette.primary[2]);
+    doc.roundedRect(cardX + 3.5, cardY + 3.5, cardW - 7, 17.5, 2, 2, 'F');
 
     // Header Title
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
+    doc.setFontSize(9.5);
     doc.setTextColor(255, 255, 255);
-    doc.text(eventName.toUpperCase(), cardX + (cardW / 2), cardY + 8, { align: 'center', maxWidth: cardW - 10 });
-    doc.setFontSize(6);
-    doc.setFont('helvetica', 'normal');
-    doc.text(eventOrganizer.toUpperCase(), cardX + (cardW / 2), cardY + 13, { align: 'center', maxWidth: cardW - 10 });
+    doc.text(eventName.toUpperCase(), cardX + (cardW / 2), cardY + 9.5, { align: 'center', maxWidth: cardW - 10 });
+    doc.setFontSize(8);
+    doc.setFont('helvetica', 'bold');
+    doc.text(eventOrganizer.toUpperCase(), cardX + (cardW / 2), cardY + 16, { align: 'center', maxWidth: cardW - 10 });
 
     // 3. Card Subtitle Label (e.g., PEMBINA PENDAMPING vs PESERTA PERKEMAHAN)
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
+    doc.setTextColor(palette.primary[0], palette.primary[1], palette.primary[2]);
     if (card.type === 'Pembina') {
-      doc.setTextColor(180, 83, 9);
-      doc.text('PEMBINA PENDAMPING', cardX + (cardW / 2), cardY + 23, { align: 'center' });
+      doc.text('PEMBINA PENDAMPING', cardX + (cardW / 2), cardY + 25.5, { align: 'center' });
     } else {
-      doc.setTextColor(6, 95, 70);
-      doc.text('KARTU PESERTA PERKEMAHAN', cardX + (cardW / 2), cardY + 23, { align: 'center' });
+      doc.text('KARTU PESERTA PERKEMAHAN', cardX + (cardW / 2), cardY + 25.5, { align: 'center' });
     }
 
-    // 4. School/Pangkalan name
+    // 4. School/Pangkalan name (Standout & Highlighted with color and bigger font)
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor(17, 24, 39);
-    doc.text(pangkalanName.toUpperCase(), cardX + (cardW / 2), cardY + 28, { align: 'center', maxWidth: cardW - 10 });
+    doc.setFontSize(11.5); // Prominent size to emphasize School Name
+    doc.setTextColor(palette.primary[0], palette.primary[1], palette.primary[2]);
+    
+    const pangkalanLines = doc.splitTextToSize(pangkalanName.toUpperCase(), cardW - 12);
+    let pangkalanY = cardY + 31;
+    pangkalanLines.forEach((line: string) => {
+      doc.text(line, cardX + (cardW / 2), pangkalanY, { align: 'center' });
+      pangkalanY += 4.2;
+    });
 
     // Under Pangkalan Name: Tuliskan Putra atau Putri
+    const jkY = pangkalanY + 0.8;
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
     if (jenisKelamin === 'Putri') {
       doc.setTextColor(190, 24, 74); // Rose/pinkish tone for Putri
-      doc.text('PUTRI', cardX + (cardW / 2), cardY + 34, { align: 'center' });
+      doc.text('PUTRI', cardX + (cardW / 2), jkY, { align: 'center' });
     } else {
       doc.setTextColor(30, 64, 175); // Blue tone for Putra
-      doc.text('PUTRA', cardX + (cardW / 2), cardY + 34, { align: 'center' });
+      doc.text('PUTRA', cardX + (cardW / 2), jkY, { align: 'center' });
     }
 
-    // Tiny separator line
+    // Tiny separator line positioned dynamically
+    const sepY = jkY + 2.5;
     doc.setDrawColor(229, 231, 235);
     doc.setLineWidth(0.3);
-    doc.line(cardX + 15, cardY + 37, cardX + cardW - 15, cardY + 37);
+    doc.line(cardX + 15, sepY, cardX + cardW - 15, sepY);
 
-    // 5. Centered QR Code (Uses pangkalan's common code/barcode for checking in)
-    const qrW = 28;
-    const qrH = 28;
-    const qrX = cardX + (cardW - qrW) / 2;
-    const qrY = cardY + 41;
+    // 5. Centered 3x4 Photo Placeholder Box (30mm x 40mm) positioned dynamically
+    const photoW = 30;
+    const photoH = 40;
+    const photoX = cardX + (cardW - photoW) / 2;
+    const photoY = sepY + 1.5;
 
-    // QR container box
-    doc.setFillColor(249, 250, 251);
-    doc.setDrawColor(229, 231, 235);
-    doc.roundedRect(qrX - 2, qrY - 2, qrW + 4, qrH + 4, 2, 2, 'FD');
+    // Light-filled background for photo area
+    doc.setFillColor(250, 251, 252);
+    doc.setDrawColor(200, 205, 210);
+    doc.setLineWidth(0.3);
+    
+    // Draw dashed border for photo area to denote a place to paste a photo
+    // Set dash pattern: 1.5mm dash, 1mm gap
+    doc.setLineDashPattern([1.5, 1], 0);
+    doc.roundedRect(photoX, photoY, photoW, photoH, 1, 1, 'FD');
+    doc.setLineDashPattern([], 0); // reset to solid lines
 
-    // Draw pre-loaded QR code
-    if (pangkalanQrBase64) {
-      doc.addImage(pangkalanQrBase64, 'PNG', qrX, qrY, qrW, qrH);
+    // Text instructions inside the photo box
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(156, 163, 175);
+    doc.text('TEMPEL FOTO', cardX + (cardW / 2), photoY + 17, { align: 'center' });
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.text('3 x 4', cardX + (cardW / 2), photoY + 24, { align: 'center' });
+
+    // 6. User Info Box placed closer to the bottom (Contains Nama Lengkap)
+    const infoY = cardY + 86;
+    const infoH = 32;
+    
+    // Determine dynamic font size based on name length to emphasize short names and gracefully scale long ones
+    let nameFontSize = 10.5;
+    const nameLen = card.nama.trim().length;
+    if (nameLen <= 14) {
+      nameFontSize = 14; // Standout/large for short names
+    } else if (nameLen <= 22) {
+      nameFontSize = 11.5; // Medium large
+    } else if (nameLen <= 32) {
+      nameFontSize = 9.5; // Smaller to fit on one or two lines
     } else {
-      // Fallback
-      doc.setFont('helvetica', 'italic');
-      doc.setFontSize(6);
-      doc.setTextColor(156, 163, 175);
-      doc.text('[QR Code]', cardX + (cardW / 2), qrY + (qrH / 2) + 1, { align: 'center' });
+      nameFontSize = 8.2; // Extra compact for very long names
     }
 
-    // 6. User Info Box at Bottom (Only contains Nama Lengkap)
-    const infoY = cardY + 76;
-    const infoH = 43;
-    doc.setFillColor(243, 244, 246);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(nameFontSize);
+    const nameLines = doc.splitTextToSize(card.nama.toUpperCase(), cardW - 18);
+    
+    // Safeguard: If name length split into more than 2 lines, shrink slightly
+    if (nameLines.length > 2) {
+      nameFontSize = Math.max(7.5, nameFontSize - 1.2);
+      doc.setFontSize(nameFontSize);
+      nameLines.splice(0, nameLines.length, ...doc.splitTextToSize(card.nama.toUpperCase(), cardW - 18));
+    }
+    
+    // Colored background tint based on card type and nuance palette
+    doc.setFillColor(palette.bgLight[0], palette.bgLight[1], palette.bgLight[2]);
     doc.roundedRect(cardX + 6, infoY, cardW - 12, infoH, 3, 3, 'F');
 
-    // Draw Details inside Info Box
+    // Label inside the box - positioned dynamically to reduce spacing (dekatkan)
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(107, 114, 128);
-    doc.text('NAMA LENGKAP', cardX + (cardW / 2), infoY + 8, { align: 'center' });
+    doc.setFontSize(7.5); // Slightly larger for better readability
+    doc.setTextColor(palette.labelDark[0], palette.labelDark[1], palette.labelDark[2]);
     
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10.5);
-    doc.setTextColor(17, 24, 39);
-
-    const nameLines = doc.splitTextToSize(card.nama.toUpperCase(), cardW - 18);
-    // Center lines vertically inside the remaining part of the box
-    let currentY = infoY + 17;
-    if (nameLines.length === 1) {
-      currentY = infoY + 23;
-    } else if (nameLines.length === 2) {
-      currentY = infoY + 20;
+    let labelY = infoY + 9.5;
+    let currentY = infoY + 16.5;
+    
+    if (nameLines.length === 2) {
+      labelY = infoY + 8.5;
+      currentY = infoY + 15.5;
+    } else if (nameLines.length > 2) {
+      labelY = infoY + 7.5;
+      currentY = infoY + 13.5;
     }
+    
+    doc.text('NAMA LENGKAP', cardX + (cardW / 2), labelY, { align: 'center' });
+    
+    // Actual name value with dynamic size
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(nameFontSize);
+    doc.setTextColor(17, 24, 39);
 
     nameLines.forEach((line: string) => {
       doc.text(line, cardX + (cardW / 2), currentY, { align: 'center' });
-      currentY += 5.5;
+      currentY += (nameFontSize * 0.45); // Decreased spacing to bring names closer together
     });
 
     // Tiny card index marker for page alignment
@@ -667,8 +760,43 @@ export function generateJadwalKegiatanPDF(
     y += 18;
   } else {
     data.forEach((keg, i) => {
-      // Check if we need to paginate
-      if (y > 255) {
+      // Format text for columns
+      const textNo = `#${keg.urutan}`;
+      const textHariTanggal = `${keg.hari}, ${formatIndonesianDate(keg.tanggal)}`;
+      const textWaktu = `${keg.jamMulai || ''} - ${keg.jamSelesai || ''}`;
+      const textNama = keg.namaKegiatan;
+      const textTarget = keg.tingkatan && keg.tingkatan.length > 0 
+        ? keg.tingkatan.map(t => t.split(' ')[0]).join(', ')
+        : 'Semua';
+      const textLokasi = keg.lokasi || '-';
+
+      // Set font settings to split properly
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+
+      // Split text into lines to compute column heights
+      const linesCol0 = doc.splitTextToSize(textNo, colW[0] - 4);
+      const linesCol1 = doc.splitTextToSize(textHariTanggal, colW[1] - 4);
+      const linesCol2 = doc.splitTextToSize(textWaktu, colW[2] - 4);
+      const linesCol3 = doc.splitTextToSize(textNama, colW[3] - 4);
+      const linesCol4 = doc.splitTextToSize(textTarget, colW[4] - 4);
+      const linesCol5 = doc.splitTextToSize(textLokasi, colW[5] - 4);
+
+      const maxLines = Math.max(
+        1,
+        linesCol0.length,
+        linesCol1.length,
+        linesCol2.length,
+        linesCol3.length,
+        linesCol4.length,
+        linesCol5.length
+      );
+
+      const lineSpacing = 3.8;
+      const rowHeight = Math.max(8, 4 + maxLines * lineSpacing);
+
+      // Check if we need to paginate before drawing
+      if (y + rowHeight > 275) {
         doc.addPage();
         pageNum++;
         drawHeader(pageNum);
@@ -682,38 +810,55 @@ export function generateJadwalKegiatanPDF(
       // Alternating row backgrounds
       if (i % 2 === 1) {
         doc.setFillColor(249, 250, 251);
-        doc.rect(12, y, w - 24, 8, 'F');
+        doc.rect(12, y, w - 24, rowHeight, 'F');
       }
 
-      // Draw horizontal separator line
+      // Draw horizontal separator line at bottom of the row
       doc.setDrawColor(229, 231, 235);
       doc.setLineWidth(0.2);
-      doc.line(12, y + 8, w - 12, y + 8);
+      doc.line(12, y + rowHeight, w - 12, y + rowHeight);
 
-      // Columns
+      // Render cells line by line
+      const startTextY = y + 5.0;
+
+      // Col 0: No
       doc.setFont('helvetica', 'bold');
-      doc.text(`#${keg.urutan}`, colX[0] + 2, y + 5.5);
+      linesCol0.forEach((line: string, idx: number) => {
+        doc.text(line, colX[0] + 2, startTextY + idx * lineSpacing);
+      });
 
+      // Col 1: Hari, Tanggal
       doc.setFont('helvetica', 'normal');
-      doc.text(`${keg.hari}, ${keg.tanggal || '-'}`, colX[1] + 2, y + 5.5);
+      linesCol1.forEach((line: string, idx: number) => {
+        doc.text(line, colX[1] + 2, startTextY + idx * lineSpacing);
+      });
 
+      // Col 2: Waktu
       doc.setFont('helvetica', 'semibold');
-      doc.text(`${keg.jamMulai || ''} - ${keg.jamSelesai || ''}`, colX[2] + 2, y + 5.5);
+      linesCol2.forEach((line: string, idx: number) => {
+        doc.text(line, colX[2] + 2, startTextY + idx * lineSpacing);
+      });
 
+      // Col 3: Nama Kegiatan
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(6, 95, 70); // Emerald accent for name
-      doc.text(keg.namaKegiatan, colX[3] + 2, y + 5.5, { maxWidth: colW[3] - 2 });
+      linesCol3.forEach((line: string, idx: number) => {
+        doc.text(line, colX[3] + 2, startTextY + idx * lineSpacing);
+      });
       doc.setTextColor(31, 41, 55); // Reset
 
+      // Col 4: Sasaran Tingkatan
       doc.setFont('helvetica', 'normal');
-      const targetText = keg.tingkatan && keg.tingkatan.length > 0 
-        ? keg.tingkatan.map(t => t.split(' ')[0]).join(', ') // Shorten names for table
-        : 'Semua';
-      doc.text(targetText, colX[4] + 2, y + 5.5, { maxWidth: colW[4] - 2 });
+      linesCol4.forEach((line: string, idx: number) => {
+        doc.text(line, colX[4] + 2, startTextY + idx * lineSpacing);
+      });
 
-      doc.text(keg.lokasi || '-', colX[5] + 2, y + 5.5, { maxWidth: colW[5] - 2 });
+      // Col 5: Lokasi
+      linesCol5.forEach((line: string, idx: number) => {
+        doc.text(line, colX[5] + 2, startTextY + idx * lineSpacing);
+      });
 
-      y += 8;
+      y += rowHeight;
     });
   }
 
@@ -736,17 +881,13 @@ export function generateJadwalKegiatanPDF(
   doc.setFont('helvetica', 'bold');
   doc.text('Ketua Panitia Pelaksana', 30, y + 4.5);
   doc.line(30, y + 26, 75, y + 26); // underline for name
-  doc.setFont('helvetica', 'normal');
-  doc.text('Panitia Pelaksana', 30, y + 30);
 
   // Right Signature
   const formattedDate = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   doc.text(`Bulukumpa, ${formattedDate}`, w - 75, y);
   doc.setFont('helvetica', 'bold');
-  doc.text('Koordinator Lapangan & Acara', w - 75, y + 4.5);
+  doc.text('Sekretaris', w - 75, y + 4.5);
   doc.line(w - 75, y + 26, w - 20, y + 26); // underline for name
-  doc.setFont('helvetica', 'normal');
-  doc.text('Sekretariat Panitia', w - 75, y + 30);
 
   doc.save(`Jadwal_Kegiatan_Bulukumpa_${filterLevel.replace(/\s+/g, '_')}.pdf`);
 }

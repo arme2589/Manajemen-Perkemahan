@@ -125,6 +125,48 @@ export default function ScannerComponent({
     return uniquePangkalanList.filter(p => p.toLowerCase().includes(lowerQuery));
   }, [uniquePangkalanList, schoolSearchQuery]);
 
+  // Group the pangkalan list by their level (tingkatan)
+  const groupedPangkalan = React.useMemo(() => {
+    const pangkalanToLevelMap: Record<string, string> = {};
+    pesertaList.forEach(p => {
+      if (p.namaPangkalan && p.tingkatan) {
+        pangkalanToLevelMap[p.namaPangkalan] = p.tingkatan;
+      }
+    });
+
+    const sdList: string[] = [];
+    const smpList: string[] = [];
+    const smaList: string[] = [];
+
+    filteredPangkalanList.forEach(pangkalan => {
+      const level = pangkalanToLevelMap[pangkalan];
+      if (level === 'Penggalang SD (SD/MI)') {
+        sdList.push(pangkalan);
+      } else if (level === 'Penggalang SMP (SMP/MTs)') {
+        smpList.push(pangkalan);
+      } else if (level === 'Penegak (SMA/MA/SMK)') {
+        smaList.push(pangkalan);
+      } else {
+        const lowerName = pangkalan.toLowerCase();
+        if (lowerName.includes('sd') || lowerName.includes('mi')) {
+          sdList.push(pangkalan);
+        } else if (lowerName.includes('smp') || lowerName.includes('mts')) {
+          smpList.push(pangkalan);
+        } else if (lowerName.includes('sma') || lowerName.includes('smk') || lowerName.includes('ma')) {
+          smaList.push(pangkalan);
+        } else {
+          sdList.push(pangkalan);
+        }
+      }
+    });
+
+    return {
+      sdList,
+      smpList,
+      smaList
+    };
+  }, [filteredPangkalanList, pesertaList]);
+
   // Statistics of schools/pangkalans presence for the active activity
   const schoolStats = React.useMemo(() => {
     if (!activeKegiatan) return null;
@@ -135,24 +177,29 @@ export default function ScannerComponent({
     let presentPutri = 0;
 
     uniquePangkalanList.forEach(pangkalan => {
-      const hasPutra = pesertaList.some(p => 
+      const pesertaPutra = pesertaList.find(p => 
         p.namaPangkalan === pangkalan && 
         p.jenisKelamin === 'Putra' &&
         (!activeKegiatan.tingkatan || activeKegiatan.tingkatan.length === 0 || (p.tingkatan && activeKegiatan.tingkatan.includes(p.tingkatan)))
       );
-      const hasPutri = pesertaList.some(p => 
+      const pesertaPutri = pesertaList.find(p => 
         p.namaPangkalan === pangkalan && 
         p.jenisKelamin === 'Putri' &&
         (!activeKegiatan.tingkatan || activeKegiatan.tingkatan.length === 0 || (p.tingkatan && activeKegiatan.tingkatan.includes(p.tingkatan)))
       );
 
-      if (hasPutra) {
+      const hasPutra = !!pesertaPutra;
+      const hasPutri = !!pesertaPutri;
+      const isPutraActive = pesertaPutra ? pesertaPutra.statusAktif : true;
+      const isPutriActive = pesertaPutri ? pesertaPutri.statusAktif : true;
+
+      if (hasPutra && isPutraActive) {
         totalPutraExpected++;
         const isPresent = kehadiranList.some(h => h.idKegiatan === activeKegiatan.idKegiatan && h.namaPangkalan === pangkalan && h.jenisKelamin === 'Putra');
         if (isPresent) presentPutra++;
       }
 
-      if (hasPutri) {
+      if (hasPutri && isPutriActive) {
         totalPutriExpected++;
         const isPresent = kehadiranList.some(h => h.idKegiatan === activeKegiatan.idKegiatan && h.namaPangkalan === pangkalan && h.jenisKelamin === 'Putri');
         if (isPresent) presentPutri++;
@@ -1213,122 +1260,194 @@ export default function ScannerComponent({
             </form>
           </div>
         </div>
+      </div>
 
-        {/* MONITORING KEHADIRAN SEKOLAH / PANGKALAN */}
-        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-100 dark:border-zinc-800 p-6 shadow-sm flex flex-col gap-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-800 pb-3">
-            <div>
-              <h3 className="font-semibold text-zinc-800 dark:text-zinc-200 text-sm tracking-wider uppercase flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                Monitoring Absensi Sekolah
-              </h3>
-              <p className="text-[10px] text-zinc-400 mt-0.5">
-                Status kehadiran regu Putra (Pa) & Putri (Pi)
-              </p>
-            </div>
-            {schoolStats && (
-              <div className="text-xs bg-emerald-50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-400 font-bold px-2.5 py-1 rounded-lg border border-emerald-100/50 dark:border-emerald-900/40 text-right">
-                Hadir: {schoolStats.totalPresent} / {schoolStats.totalExpected} regu
-              </div>
-            )}
+      {/* MONITORING KEHADIRAN SEKOLAH / PANGKALAN (FULL WIDTH LANDSCAPE) */}
+      <div className="lg:col-span-12 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-100 dark:border-zinc-800 p-6 shadow-sm flex flex-col gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-800 pb-3">
+          <div>
+            <h3 className="font-semibold text-zinc-800 dark:text-zinc-200 text-sm tracking-wider uppercase flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              Monitoring Absensi Sekolah
+            </h3>
+            <p className="text-[10px] text-zinc-400 mt-0.5">
+              Status kehadiran regu Putra (Pa) & Putri (Pi)
+            </p>
           </div>
-
-          {!activeKegiatan ? (
-            <div className="text-center py-6 text-zinc-400 dark:text-zinc-500 text-xs italic">
-              Pilih kegiatan aktif di bagian atas untuk melihat status kehadiran sekolah.
+          {schoolStats && (
+            <div className="text-xs bg-emerald-50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-400 font-bold px-2.5 py-1 rounded-lg border border-emerald-100/50 dark:border-emerald-900/40 text-right">
+              Hadir: {schoolStats.totalPresent} / {schoolStats.totalExpected} regu
             </div>
-          ) : (
-            <>
-              {/* Search Bar for Schools */}
-              <div className="relative">
-                <input
-                  type="text"
-                  value={schoolSearchQuery}
-                  onChange={(e) => setSchoolSearchQuery(e.target.value)}
-                  placeholder="Cari sekolah / pangkalan..."
-                  className="w-full text-xs bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-700 rounded-lg pl-3 pr-12 py-2 text-zinc-700 dark:text-zinc-300 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                />
-                {schoolSearchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSchoolSearchQuery('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] bg-zinc-200 dark:bg-zinc-700 hover:bg-zinc-300 dark:hover:bg-zinc-600 text-zinc-500 dark:text-zinc-300 px-1.5 py-0.5 rounded font-semibold transition-colors"
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
-
-              {/* List Container with Scrolling and Custom Styling */}
-              <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-zinc-300 dark:scrollbar-thumb-zinc-700 scrollbar-track-transparent">
-                {filteredPangkalanList.length === 0 ? (
-                  <div className="text-center py-8 text-zinc-400 dark:text-zinc-500 text-xs">
-                    Tidak ada sekolah yang cocok dengan pencarian.
-                  </div>
-                ) : (
-                  filteredPangkalanList.map((pangkalan) => {
-                    const hasPutra = pesertaList.some(p => 
-                      p.namaPangkalan === pangkalan && 
-                      p.jenisKelamin === 'Putra' &&
-                      (!activeKegiatan.tingkatan || activeKegiatan.tingkatan.length === 0 || (p.tingkatan && activeKegiatan.tingkatan.includes(p.tingkatan)))
-                    );
-                    const hasPutri = pesertaList.some(p => 
-                      p.namaPangkalan === pangkalan && 
-                      p.jenisKelamin === 'Putri' &&
-                      (!activeKegiatan.tingkatan || activeKegiatan.tingkatan.length === 0 || (p.tingkatan && activeKegiatan.tingkatan.includes(p.tingkatan)))
-                    );
-
-                    const isPutraPresent = kehadiranList.some(h => h.idKegiatan === activeKegiatan.idKegiatan && h.namaPangkalan === pangkalan && h.jenisKelamin === 'Putra');
-                    const isPutriPresent = kehadiranList.some(h => h.idKegiatan === activeKegiatan.idKegiatan && h.namaPangkalan === pangkalan && h.jenisKelamin === 'Putri');
-
-                    return (
-                      <div key={pangkalan} className="flex items-center justify-between py-1.5 px-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 rounded-lg border border-zinc-100/40 dark:border-zinc-800/20 transition-colors gap-4">
-                        <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 truncate" title={pangkalan}>
-                          {pangkalan}
-                        </span>
-                        <div className="flex gap-1.5 shrink-0">
-                          {/* PUTRA BADGE */}
-                          {hasPutra ? (
-                            <div
-                              className={`text-[10px] font-bold px-2.5 py-1 rounded-md border text-center min-w-[56px] transition-all ${
-                                isPutraPresent
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50'
-                                  : 'bg-red-50 text-red-600 border-red-100 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/40'
-                              }`}
-                            >
-                              Putra
-                            </div>
-                          ) : (
-                            <div className="text-[10px] font-medium px-2.5 py-1 rounded-md bg-zinc-50 dark:bg-zinc-800/20 text-zinc-400 dark:text-zinc-600 border border-zinc-150 dark:border-zinc-800/40 text-center min-w-[56px]">
-                              -
-                            </div>
-                          )}
-
-                          {/* PUTRI BADGE */}
-                          {hasPutri ? (
-                            <div
-                              className={`text-[10px] font-bold px-2.5 py-1 rounded-md border text-center min-w-[56px] transition-all ${
-                                isPutriPresent
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50'
-                                  : 'bg-red-50 text-red-600 border-red-100 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/40'
-                              }`}
-                            >
-                              Putri
-                            </div>
-                          ) : (
-                            <div className="text-[10px] font-medium px-2.5 py-1 rounded-md bg-zinc-50 dark:bg-zinc-800/20 text-zinc-400 dark:text-zinc-600 border border-zinc-150 dark:border-zinc-800/40 text-center min-w-[56px]">
-                              -
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </>
           )}
         </div>
+
+        {!activeKegiatan ? (
+          <div className="text-center py-6 text-zinc-400 dark:text-zinc-500 text-xs italic">
+            Pilih kegiatan aktif di bagian atas untuk melihat status kehadiran sekolah.
+          </div>
+        ) : (
+          <>
+            {/* Search Bar for Schools */}
+            <div className="relative">
+              <input
+                type="text"
+                value={schoolSearchQuery}
+                onChange={(e) => setSchoolSearchQuery(e.target.value)}
+                placeholder="Cari sekolah / pangkalan..."
+                className="w-full text-xs bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-700 rounded-lg pl-3 pr-12 py-2 text-zinc-700 dark:text-zinc-300 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              />
+              {schoolSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSchoolSearchQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] bg-zinc-200 dark:bg-zinc-700 hover:bg-zinc-300 dark:hover:bg-zinc-600 text-zinc-500 dark:text-zinc-300 px-1.5 py-0.5 rounded font-semibold transition-colors"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+
+            {/* List Container grouped by tingkatan */}
+            <div className="max-h-[650px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-zinc-300 dark:scrollbar-thumb-zinc-700 scrollbar-track-transparent flex flex-col gap-6">
+              {filteredPangkalanList.length === 0 ? (
+                <div className="text-center py-8 text-zinc-400 dark:text-zinc-500 text-xs col-span-full">
+                  Tidak ada sekolah yang cocok dengan pencarian.
+                </div>
+              ) : (
+                <>
+                  {/* Helper renderer for pangkalan item to keep code DRY */}
+                  {(() => {
+                    const renderPangkalanItem = (pangkalan: string) => {
+                      const pesertaPutra = pesertaList.find(p => 
+                        p.namaPangkalan === pangkalan && 
+                        p.jenisKelamin === 'Putra' &&
+                        (!activeKegiatan.tingkatan || activeKegiatan.tingkatan.length === 0 || (p.tingkatan && activeKegiatan.tingkatan.includes(p.tingkatan)))
+                      );
+                      const pesertaPutri = pesertaList.find(p => 
+                        p.namaPangkalan === pangkalan && 
+                        p.jenisKelamin === 'Putri' &&
+                        (!activeKegiatan.tingkatan || activeKegiatan.tingkatan.length === 0 || (p.tingkatan && activeKegiatan.tingkatan.includes(p.tingkatan)))
+                      );
+
+                      const hasPutra = !!pesertaPutra;
+                      const hasPutri = !!pesertaPutri;
+                      const isPutraActive = pesertaPutra ? pesertaPutra.statusAktif : true;
+                      const isPutriActive = pesertaPutri ? pesertaPutri.statusAktif : true;
+
+                      const isPutraPresent = kehadiranList.some(h => h.idKegiatan === activeKegiatan.idKegiatan && h.namaPangkalan === pangkalan && h.jenisKelamin === 'Putra');
+                      const isPutriPresent = kehadiranList.some(h => h.idKegiatan === activeKegiatan.idKegiatan && h.namaPangkalan === pangkalan && h.jenisKelamin === 'Putri');
+
+                      return (
+                        <div key={pangkalan} className="flex items-center justify-between py-1.5 px-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 rounded-lg border border-zinc-100/40 dark:border-zinc-800/20 transition-colors gap-4">
+                          <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 truncate" title={pangkalan}>
+                            {pangkalan}
+                          </span>
+                          <div className="flex gap-1.5 shrink-0">
+                            {/* PUTRA BADGE */}
+                            {hasPutra ? (
+                              <div
+                                className={`text-[10px] font-bold px-2.5 py-1 rounded-md border text-center min-w-[56px] transition-all ${
+                                  !isPutraActive
+                                    ? 'bg-zinc-100 text-zinc-400 border-zinc-200 dark:bg-zinc-800/40 dark:text-zinc-500 dark:border-zinc-700/50'
+                                    : isPutraPresent
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50'
+                                    : 'bg-red-50 text-red-600 border-red-100 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/40'
+                                }`}
+                              >
+                                Putra
+                              </div>
+                            ) : (
+                              <div className="text-[10px] font-medium px-2.5 py-1 rounded-md bg-zinc-50 dark:bg-zinc-800/20 text-zinc-400 dark:text-zinc-600 border border-zinc-150 dark:border-zinc-800/40 text-center min-w-[56px]">
+                                -
+                              </div>
+                            )}
+
+                            {/* PUTRI BADGE */}
+                            {hasPutri ? (
+                              <div
+                                className={`text-[10px] font-bold px-2.5 py-1 rounded-md border text-center min-w-[56px] transition-all ${
+                                  !isPutriActive
+                                    ? 'bg-zinc-100 text-zinc-400 border-zinc-200 dark:bg-zinc-800/40 dark:text-zinc-500 dark:border-zinc-700/50'
+                                    : isPutriPresent
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50'
+                                    : 'bg-red-50 text-red-600 border-red-100 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/40'
+                                }`}
+                              >
+                                Putri
+                              </div>
+                            ) : (
+                              <div className="text-[10px] font-medium px-2.5 py-1 rounded-md bg-zinc-50 dark:bg-zinc-800/20 text-zinc-400 dark:text-zinc-600 border border-zinc-150 dark:border-zinc-800/40 text-center min-w-[56px]">
+                                -
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    };
+
+                    return (
+                      <div className="space-y-5">
+                        {/* SD / MI SECTION */}
+                        {groupedPangkalan.sdList.length > 0 && (
+                          <div className="space-y-2">
+                            <div className="flex items-center gap-2 border-b border-zinc-100 dark:border-zinc-800/80 pb-1.5">
+                              <span className="w-1.5 h-3.5 bg-amber-500 rounded-sm"></span>
+                              <h4 className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                                Pangkalan SD / MI (Siaga / Penggalang SD)
+                              </h4>
+                              <span className="text-[9px] font-semibold text-zinc-400 dark:text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded-md ml-auto">
+                                {groupedPangkalan.sdList.length} Sekolah
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                              {groupedPangkalan.sdList.map(renderPangkalanItem)}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* SMP / MTS SECTION */}
+                        {groupedPangkalan.smpList.length > 0 && (
+                          <div className="space-y-2">
+                            <div className="flex items-center gap-2 border-b border-zinc-100 dark:border-zinc-800/80 pb-1.5">
+                              <span className="w-1.5 h-3.5 bg-sky-500 rounded-sm"></span>
+                              <h4 className="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">
+                                Pangkalan SMP / MTs (Penggalang SMP)
+                              </h4>
+                              <span className="text-[9px] font-semibold text-zinc-400 dark:text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded-md ml-auto">
+                                {groupedPangkalan.smpList.length} Sekolah
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                              {groupedPangkalan.smpList.map(renderPangkalanItem)}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* SMA / MA / SMK SECTION */}
+                        {groupedPangkalan.smaList.length > 0 && (
+                          <div className="space-y-2">
+                            <div className="flex items-center gap-2 border-b border-zinc-100 dark:border-zinc-800/80 pb-1.5">
+                              <span className="w-1.5 h-3.5 bg-rose-500 rounded-sm"></span>
+                              <h4 className="text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400">
+                                Pangkalan SMA / MA / SMK (Penegak)
+                              </h4>
+                              <span className="text-[9px] font-semibold text-zinc-400 dark:text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded-md ml-auto">
+                                {groupedPangkalan.smaList.length} Sekolah
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                              {groupedPangkalan.smaList.map(renderPangkalanItem)}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </>
+              )}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

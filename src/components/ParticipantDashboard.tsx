@@ -96,6 +96,13 @@ export default function ParticipantDashboard({
   
   // Participant's logs
   const myKehadiran = kehadiran.filter(h => h.idPeserta === currentPeserta.idPeserta);
+  
+  // History shows finished events OR any events where participant has successfully checked in
+  const historyKegiatans = kegiatan.filter(k => 
+    k.status === 'Selesai' || 
+    myKehadiran.some(h => h.idKegiatan === k.idKegiatan)
+  );
+  
   const myHadirCount = myKehadiran.length;
   const myMissedCount = Math.max(0, totalKegiatanCount - myHadirCount);
   
@@ -255,7 +262,8 @@ export default function ParticipantDashboard({
         pembinaData,
         myDetail.anggota,
         currentPeserta.jenisKelamin,
-        settings
+        settings,
+        currentPeserta.tingkatan
       );
     } catch (err: any) {
       console.error(err);
@@ -633,7 +641,7 @@ export default function ParticipantDashboard({
               
               if (item.status === 'Aktif') {
                 borderClass = "border-emerald-500/50 bg-emerald-50/20 dark:bg-emerald-950/10 animate-pulse";
-                statusLabel = "Sedang Berlangsung";
+                statusLabel = "Aktif";
                 statusBadge = "bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-400 font-bold";
               }
 
@@ -693,7 +701,7 @@ export default function ParticipantDashboard({
           </div>
 
           <div className="space-y-3">
-            {finishedKegiatans.map((item) => {
+            {historyKegiatans.map((item) => {
               // Find matching check-in log
               const hasCheckedIn = myKehadiran.find(h => h.idKegiatan === item.idKegiatan);
 
@@ -717,7 +725,7 @@ export default function ParticipantDashboard({
                     <div>
                       <h4 className="text-sm font-black text-white">{item.namaKegiatan}</h4>
                       <p className="text-[11px] text-zinc-400 font-mono mt-0.5">
-                        Agenda Selesai &bull; Hari {item.hari}, {formatIndonesianDate(item.tanggal)}
+                        {item.status === 'Selesai' ? 'Agenda Selesai' : item.status === 'Aktif' ? 'Aktif' : 'Belum Selesai'} &bull; Hari {item.hari}, {formatIndonesianDate(item.tanggal)}
                       </p>
                     </div>
                   </div>
@@ -739,9 +747,9 @@ export default function ParticipantDashboard({
               );
             })}
 
-            {finishedKegiatans.length === 0 && (
+            {historyKegiatans.length === 0 && (
               <p className="text-xs text-zinc-400 text-center py-6 italic font-mono">
-                Belum ada kegiatan perkemahan yang selesai dinilai...
+                Belum ada kegiatan perkemahan yang selesai dinilai atau diikuti...
               </p>
             )}
           </div>
@@ -805,7 +813,7 @@ export default function ParticipantDashboard({
             <button
               onClick={handlePrintIdCards}
               disabled={isPrintingIdCards}
-              className="w-full md:w-auto shrink-0 bg-indigo-650 hover:bg-indigo-700 disabled:bg-indigo-650/50 text-white text-xs font-black py-3 px-6 rounded-xl flex items-center justify-center gap-2 transition-all active:scale-95 shadow-md"
+              className="w-full md:w-auto shrink-0 bg-black hover:bg-zinc-900 disabled:bg-black/50 text-white text-xs font-black py-3 px-6 rounded-xl flex items-center justify-center gap-2 transition-all active:scale-95 shadow-md"
             >
               {isPrintingIdCards ? (
                 <>

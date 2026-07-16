@@ -169,7 +169,7 @@ export default function PublicDashboard({ peserta, kegiatan, kehadiran, settings
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <span className="bg-emerald-950 text-emerald-400 px-3 py-1 rounded-full text-[10px] font-mono border border-emerald-800 uppercase font-black tracking-widest animate-pulse">
-                    SEDANG BERLANGSUNG (ACTIVE)
+                    AKTIF (ACTIVE)
                   </span>
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
                 </div>

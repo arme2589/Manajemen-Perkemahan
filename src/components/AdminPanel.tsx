@@ -8,7 +8,7 @@ import {
   Users, Calendar, CheckSquare, FileBarChart2, Settings, Code2, LogOut,
   Plus, Edit2, Trash2, Search, Filter, Download, Upload, Printer, AlertTriangle,
   UserPlus, Shield, Activity, RefreshCw, Eye, Check, AlertCircle, FileText, Megaphone, Volume2, X,
-  Home, School, UserCheck, ExternalLink
+  Home, School, UserCheck, ExternalLink, Award
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Peserta, Kegiatan, Kehadiran, Admin, AuditLog, AppSettings, Pengumuman, PangkalanDetail, DokumenKegiatan, formatIndonesianDate, formatIndonesianTime } from '../types';
@@ -415,6 +415,57 @@ export default function AdminPanel({
       };
     });
   }, [kegiatan, kehadiran, peserta]);
+
+  // Top 3 Most Active Participants by Level
+  const topParticipantsByLevel = useMemo(() => {
+    const levels = [
+      'Penggalang SD (SD/MI)',
+      'Penggalang SMP (SMP/MTs)',
+      'Penegak (SMA/MA/SMK)'
+    ];
+
+    return levels.map(level => {
+      // Only include active participants
+      const levelPeserta = peserta.filter(p => p.tingkatan === level && p.statusAktif !== false);
+
+      const rated = levelPeserta.map(p => {
+        const pKehadiran = kehadiran.filter(h => h.idPeserta === p.idPeserta && h.statusHadir === 'Hadir');
+        const count = pKehadiran.length;
+
+        // Sum of check-in times in seconds since midnight for tie-breaking
+        const sumSeconds = pKehadiran.reduce((sum, h) => {
+          try {
+            const parts = h.jam.split(':');
+            const hours = parseInt(parts[0], 10) || 0;
+            const minutes = parseInt(parts[1], 10) || 0;
+            const seconds = parseInt(parts[2], 10) || 0;
+            return sum + (hours * 3600) + (minutes * 60) + seconds;
+          } catch (e) {
+            return sum;
+          }
+        }, 0);
+
+        return {
+          peserta: p,
+          count,
+          sumSeconds
+        };
+      });
+
+      // Sort by: 1. Count descending, 2. Sum of seconds ascending (earlier check-in)
+      rated.sort((a, b) => {
+        if (b.count !== a.count) {
+          return b.count - a.count;
+        }
+        return a.sumSeconds - b.sumSeconds;
+      });
+
+      return {
+        level,
+        top3: rated.slice(0, 3)
+      };
+    });
+  }, [peserta, kehadiran]);
 
 
   // --- PESERTA TAB STATE ---
@@ -1280,6 +1331,74 @@ export default function AdminPanel({
                 </div>
               </div>
             </div>
+
+            {/* 3 BESAR PESERTA TERAKTIF PER TINGKATAN */}
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-6 shadow-sm">
+              <div className="flex items-center gap-2 mb-6 border-b border-zinc-100 dark:border-zinc-850 pb-3">
+                <div className="p-2 bg-amber-500/10 text-amber-500 rounded-lg shrink-0">
+                  <Award className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-zinc-800 dark:text-zinc-200 uppercase tracking-wider">🏆 3 Besar Peserta Teraktif per Tingkatan</h3>
+                  <p className="text-[11px] text-zinc-400">Diurutkan berdasarkan jumlah kehadiran (Tie-breaker: Kumulatif waktu absensi tercepat).</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {topParticipantsByLevel.map((group, idx) => (
+                  <div key={idx} className="bg-zinc-50/50 dark:bg-zinc-950/40 p-4 rounded-xl border border-zinc-100 dark:border-zinc-800/80 flex flex-col justify-between">
+                    <div>
+                      <h4 className="text-xs font-black text-emerald-800 dark:text-emerald-400 uppercase tracking-wider mb-3 border-b border-zinc-200 dark:border-zinc-800 pb-2 flex items-center justify-between">
+                        <span>{group.level.replace('Penggalang ', '')}</span>
+                      </h4>
+                      
+                      {group.top3.length > 0 && group.top3.some(item => item.count > 0) ? (
+                        <div className="space-y-2.5">
+                          {group.top3.filter(item => item.count > 0).map((item, pIdx) => {
+                            const medalBadge = pIdx === 0 
+                              ? 'bg-amber-400 text-amber-950 ring-2 ring-amber-400/20' 
+                              : pIdx === 1 
+                              ? 'bg-slate-300 text-slate-900 ring-2 ring-slate-300/20' 
+                              : 'bg-amber-600/20 text-amber-800 dark:text-amber-400 ring-2 ring-amber-600/10';
+                            
+                            return (
+                              <div key={pIdx} className="flex items-center justify-between p-2.5 bg-white dark:bg-zinc-900 rounded-xl border border-zinc-150/40 dark:border-zinc-800/60 shadow-xs hover:border-emerald-500 dark:hover:border-emerald-800 transition-all">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${medalBadge}`}>
+                                    {pIdx + 1}
+                                  </span>
+                                  <div className="truncate">
+                                    <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200 truncate">
+                                      {item.peserta.namaPangkalan}
+                                    </p>
+                                    <span className={`inline-block px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider mt-0.5 ${
+                                      item.peserta.jenisKelamin === 'Putra' 
+                                        ? 'bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-450' 
+                                        : 'bg-pink-50 text-pink-600 dark:bg-pink-950/40 dark:text-pink-450'
+                                    }`}>
+                                      {item.peserta.jenisKelamin}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="text-right shrink-0 pl-2">
+                                  <span className="text-xs font-black text-emerald-700 dark:text-emerald-400 font-mono">
+                                    {item.count} <span className="text-[9px] font-medium text-zinc-400">Kegiatan</span>
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="py-8 text-center bg-white dark:bg-zinc-900 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800">
+                          <p className="text-xs text-zinc-400 italic font-mono">Belum ada data kehadiran...</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         )}
 
@@ -1523,45 +1642,95 @@ export default function AdminPanel({
               </table>
             </div>
 
-            {/* PRINT INDIVIDUAL QR OVERLAY */}
+            {/* PRINT INDIVIDUAL QR MODAL POPUP */}
             {selectedPesertaForQr && (
-              <div className="bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-800 p-6 rounded-2xl flex flex-col md:flex-row items-center gap-6" id="qr-printer-card">
-                <div className="bg-white p-4 rounded-xl border border-zinc-200 flex items-center justify-center shrink-0 w-40 h-40 shadow-inner">
-                  <img
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${selectedPesertaForQr.idPeserta}`}
-                    alt="QR Code"
-                    className="w-full h-full object-contain"
-                    referrerPolicy="no-referrer"
-                  />
-                </div>
-                <div className="flex-1 space-y-3 text-center md:text-left">
-                  <div className="bg-emerald-800 text-white px-2.5 py-1 rounded text-[10px] font-mono tracking-wider font-bold w-fit mx-auto md:mx-0">
-                    KARTU IDENTITAS ABSENSI PRAMUKA
-                  </div>
-                  <h4 className="text-xl font-black text-zinc-900 dark:text-zinc-100 leading-snug uppercase">
-                    {selectedPesertaForQr.namaPangkalan}
-                  </h4>
-                  <p className="text-xs text-zinc-500 font-mono">
-                    ID Peserta: <b className="text-emerald-700 dark:text-emerald-400">{selectedPesertaForQr.idPeserta}</b> &bull; Regu: {selectedPesertaForQr.jenisKelamin}
-                  </p>
+              <>
+                {/* Backdrop Overlay */}
+                <div 
+                  onClick={() => setSelectedPesertaForQr(null)} 
+                  className="fixed inset-0 z-[100] bg-black/65 backdrop-blur-xs animate-fade-in animate-duration-150" 
+                />
+                
+                {/* Modal Container */}
+                <div className="fixed inset-x-4 top-1/2 -translate-y-1/2 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-full md:max-w-md z-[101] bg-white dark:bg-zinc-950 p-6 rounded-3xl border border-zinc-150 dark:border-zinc-800 shadow-2xl flex flex-col gap-5 animate-scale-up">
                   
-                  <div className="flex flex-wrap gap-2 justify-center md:justify-start">
+                  {/* Modal Header */}
+                  <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
+                    <div className="flex items-center gap-2">
+                      <div className="p-1.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
+                        <Printer className="w-4 h-4" />
+                      </div>
+                      <span className="font-bold text-sm text-zinc-900 dark:text-zinc-100">
+                        Cetak QR Absensi Kontingen
+                      </span>
+                    </div>
+                    <button 
+                      onClick={() => setSelectedPesertaForQr(null)}
+                      className="p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 transition-colors"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  {/* Modal Content / Body */}
+                  <div className="flex flex-col items-center text-center gap-4 py-2">
+                    {/* QR Code Container */}
+                    <div className="bg-white p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center shrink-0 w-44 h-44 shadow-lg">
+                      <img
+                        src={`https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${selectedPesertaForQr.idPeserta}`}
+                        alt="QR Code"
+                        className="w-full h-full object-contain"
+                        referrerPolicy="no-referrer"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="bg-emerald-850 dark:bg-emerald-900/60 text-white dark:text-emerald-200 px-3 py-1 rounded-full text-[10px] font-mono tracking-wider font-bold w-fit mx-auto uppercase">
+                        KARTU IDENTITAS ABSENSI PRAMUKA
+                      </div>
+                      <h4 className="text-xl font-black text-zinc-950 dark:text-zinc-50 leading-snug uppercase">
+                        {selectedPesertaForQr.namaPangkalan}
+                      </h4>
+                      
+                      <div className="inline-flex flex-col gap-1 text-xs text-zinc-500 dark:text-zinc-400 font-mono bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-150 dark:border-zinc-800/60 rounded-xl px-4 py-2.5 w-full">
+                        <div className="flex justify-between gap-4">
+                          <span>ID Peserta:</span>
+                          <span className="font-bold text-emerald-700 dark:text-emerald-400">{selectedPesertaForQr.idPeserta}</span>
+                        </div>
+                        <div className="flex justify-between gap-4">
+                          <span>Kategori:</span>
+                          <span className="font-semibold text-zinc-800 dark:text-zinc-200">{selectedPesertaForQr.jenisKelamin === 'Putra' ? 'Putra (Pa)' : 'Putri (Pi)'}</span>
+                        </div>
+                        <div className="flex justify-between gap-4">
+                          <span>Tingkatan:</span>
+                          <span className="font-semibold text-zinc-800 dark:text-zinc-200">{selectedPesertaForQr.tingkatan || 'Penggalang (SD/MI)'}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Modal Footer Actions */}
+                  <div className="flex gap-3 justify-end border-t border-zinc-100 dark:border-zinc-800 pt-3">
                     <button
-                      onClick={() => handlePrintKartuAbsen(selectedPesertaForQr)}
-                      className="bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold py-1.5 px-4 rounded-lg flex items-center gap-1 transition-colors"
+                      onClick={() => setSelectedPesertaForQr(null)}
+                      className="bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 text-xs font-bold py-2.5 px-4 rounded-xl transition-colors"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      onClick={() => {
+                        handlePrintKartuAbsen(selectedPesertaForQr);
+                        setSelectedPesertaForQr(null);
+                      }}
+                      className="bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold py-2.5 px-4 rounded-xl flex items-center gap-1.5 transition-colors shadow-md shadow-emerald-800/10"
                     >
                       <Download className="w-3.5 h-3.5" />
                       Unduh Kartu (PDF)
                     </button>
-                    <button
-                      onClick={() => setSelectedPesertaForQr(null)}
-                      className="bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 text-xs font-bold py-1.5 px-4 rounded-lg transition-colors"
-                    >
-                      Tutup
-                    </button>
                   </div>
+
                 </div>
-              </div>
+              </>
             )}
 
             {/* VIEW DETAILS OF PANGKALAN OVERLAY MODAL */}
@@ -1879,7 +2048,7 @@ export default function AdminPanel({
                           ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400' 
                           : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400'
                       }`}>
-                        {keg.status === 'Aktif' ? 'Sedang Berlangsung' : 'Selesai'}
+                        {keg.status === 'Aktif' ? 'Aktif' : 'Selesai'}
                       </span>
                       {keg.tingkatan && keg.tingkatan.map((t) => (
                         <span key={t} className="px-1.5 py-0.5 bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-400 rounded text-[9px] font-semibold border border-blue-100 dark:border-blue-900/30">
