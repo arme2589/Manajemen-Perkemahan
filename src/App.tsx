@@ -163,7 +163,7 @@ export default function App() {
             idKegiatan: keg.idKegiatan,
             namaKegiatan: keg.namaKegiatan,
             statusHadir: 'Tidak Hadir',
-            petugas: 'Sistem (Selesai)'
+            petugas: 'Sistem'
           });
         }
       });

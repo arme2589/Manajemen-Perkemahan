@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import { Peserta, Kehadiran, AnggotaPramuka, Kegiatan, AppSettings, formatIndonesianDate } from '../types';
+import { Peserta, Kehadiran, AnggotaPramuka, Kegiatan, AppSettings, formatIndonesianDate, formatIndonesianTime } from '../types';
 
 // Helper to load image as base64
 async function getBase64ImageFromUrl(imageUrl: string): Promise<string> {
@@ -262,9 +262,9 @@ export function generateLaporanPDF(
 
   // 2. Table Render Settings
   let y = 58;
-  const colX = [12, 44, 64, 104, 120, 164, 180];
-  const colW = [32, 20, 40, 16, 44, 16, 18];
-  const headers = ['Waktu Log', 'ID Peserta', 'Pangkalan', 'Kategori', 'Kegiatan', 'Status', 'Petugas'];
+  const colX = [12, 44, 118, 134, 182];
+  const colW = [32, 74, 16, 48, 16];
+  const headers = ['Waktu Log', 'Pangkalan', 'Kategori', 'Kegiatan', 'Status'];
 
   const drawTableHeader = (currentY: number) => {
     doc.setFillColor(6, 95, 70); // Emerald Green
@@ -275,7 +275,7 @@ export function generateLaporanPDF(
     doc.setTextColor(255, 255, 255);
 
     headers.forEach((h, index) => {
-      if (index === 5) {
+      if (index === 4) {
         doc.text(h, colX[index] + colW[index] / 2, currentY + 4.8, { align: 'center' });
       } else {
         doc.text(h, colX[index] + 2, currentY + 4.8);
@@ -297,8 +297,16 @@ export function generateLaporanPDF(
     y += 18;
   } else {
     data.forEach((log, i) => {
+      // Calculate heights based on split text
+      doc.setFontSize(7.5);
+      const kegiatanLines = doc.splitTextToSize(log.namaKegiatan, colW[3] - 3);
+      const maxLines = Math.max(kegiatanLines.length, 1);
+
+      // Height of this specific row
+      const rowHeight = maxLines > 1 ? 4.5 + maxLines * 2.8 : 6.5;
+
       // Check if we need to paginate
-      if (y > 260) {
+      if (y + rowHeight > 265) {
         doc.addPage();
         pageNum++;
         drawHeader(pageNum);
@@ -312,43 +320,49 @@ export function generateLaporanPDF(
       // Draw subtle row background for alternating rows
       if (i % 2 === 1) {
         doc.setFillColor(249, 250, 251);
-        doc.rect(12, y, w - 24, 6.5, 'F');
+        doc.rect(12, y, w - 24, rowHeight, 'F');
       }
 
       // Draw horizontal line separator
       doc.setDrawColor(229, 231, 235);
       doc.setLineWidth(0.2);
-      doc.line(12, y + 6.5, w - 12, y + 6.5);
+      doc.line(12, y + rowHeight, w - 12, y + rowHeight);
 
       // Write text columns
       doc.setFont('helvetica', 'normal');
-      doc.text(`${log.tanggal} - ${log.jam}`, colX[0] + 2, y + 4.5);
+      const cleanTanggal = log.tanggal && log.tanggal.includes('T') 
+        ? log.tanggal.split('T')[0] 
+        : log.tanggal;
+      let displayTanggal = cleanTanggal;
+      if (cleanTanggal && /^\d{4}-\d{2}-\d{2}$/.test(cleanTanggal)) {
+        const parts = cleanTanggal.split('-');
+        displayTanggal = `${parts[2]}-${parts[1]}-${parts[0]}`;
+      }
+      const formattedTime = formatIndonesianTime(log.jam);
+      doc.text(`${displayTanggal} - ${formattedTime}`, colX[0] + 2, y + 4.5);
       
       doc.setFont('helvetica', 'bold');
-      doc.text(log.idPeserta, colX[1] + 2, y + 4.5);
+      doc.text(log.namaPangkalan, colX[1] + 2, y + 4.5);
       
-      doc.text(log.namaPangkalan, colX[2] + 2, y + 4.5, { maxWidth: colW[2] - 3 });
-
       doc.setFont('helvetica', 'normal');
-      doc.text(log.jenisKelamin === 'Putra' ? 'Putra' : 'Putri', colX[3] + 2, y + 4.5);
+      doc.text(log.jenisKelamin === 'Putra' ? 'Putra' : 'Putri', colX[2] + 2, y + 4.5);
       
       doc.setFont('helvetica', 'semibold');
-      doc.text(log.namaKegiatan, colX[4] + 2, y + 4.5, { maxWidth: colW[4] - 3 });
+      doc.text(kegiatanLines, colX[3] + 2, y + 4.5);
       
       doc.setFont('helvetica', 'bold');
       if (log.statusHadir === 'Tidak Hadir') {
         doc.setTextColor(220, 38, 38); // red-600
-        doc.text('Tidak Hadir', colX[5] + colW[5] / 2, y + 4.5, { align: 'center' });
+        doc.text('Tidak Hadir', colX[4] + colW[4] / 2, y + 4.5, { align: 'center' });
       } else {
         doc.setTextColor(5, 150, 105); // emerald-600
-        doc.text('Hadir', colX[5] + colW[5] / 2, y + 4.5, { align: 'center' });
+        doc.text('Hadir', colX[4] + colW[4] / 2, y + 4.5, { align: 'center' });
       }
       
       doc.setTextColor(31, 41, 55); // Reset text color
       doc.setFont('helvetica', 'normal');
-      doc.text(log.petugas || '-', colX[6] + 2, y + 4.5, { maxWidth: colW[6] - 2 });
 
-      y += 6.5;
+      y += rowHeight;
     });
   }
 
@@ -371,17 +385,14 @@ export function generateLaporanPDF(
   doc.setFont('helvetica', 'bold');
   doc.text('Ketua Panitia Pelaksana', 30, y + 4.5);
   doc.line(30, y + 26, 75, y + 26); // underline for name
-  doc.setFont('helvetica', 'normal');
-  doc.text('Panitia Pelaksana', 30, y + 30);
+  // Left Signature bottom label removed
 
   // Right Signature
   const formattedDate = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   doc.text(`Bulukumpa, ${formattedDate}`, w - 75, y);
   doc.setFont('helvetica', 'bold');
-  doc.text('Koordinator Humas & Dokumentasi', w - 75, y + 4.5);
+  doc.text('Sekretaris', w - 75, y + 4.5);
   doc.line(w - 75, y + 26, w - 20, y + 26); // underline for name
-  doc.setFont('helvetica', 'normal');
-  doc.text('Panitia Humas', w - 75, y + 30);
 
   // 5. Finalize document
   doc.save(`Laporan_Absensi_Kwartir_Bulukumpa_${filters.kegiatan.replace(/\s+/g, '_')}.pdf`);
