@@ -35,7 +35,7 @@ export interface Kehadiran {
   jenisKelamin: 'Putra' | 'Putri';
   idKegiatan: string;
   namaKegiatan: string;
-  statusHadir: 'Hadir';
+  statusHadir: 'Hadir' | 'Tidak Hadir';
   petugas: string;
 }
 

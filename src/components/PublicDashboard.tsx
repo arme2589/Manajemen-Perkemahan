@@ -14,8 +14,10 @@ interface PublicDashboardProps {
   settings: AppSettings;
 }
 
-export default function PublicDashboard({ peserta, kegiatan, kehadiran, settings }: PublicDashboardProps) {
+export default function PublicDashboard({ peserta, kegiatan, kehadiran: rawKehadiran, settings }: PublicDashboardProps) {
   const [currentTime, setCurrentTime] = useState<Date>(new Date());
+
+  const kehadiran = React.useMemo(() => rawKehadiran.filter(h => h.statusHadir === 'Hadir'), [rawKehadiran]);
 
   // Clock Ticker
   useEffect(() => {

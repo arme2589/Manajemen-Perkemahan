@@ -8,7 +8,7 @@ import {
   Shield, Moon, Sun, Monitor, LogIn, Key, Compass, Users, Clock, AlertTriangle, AlertCircle, Sparkles, X, UserCheck, Megaphone, Volume2
 } from 'lucide-react';
 
-import { Peserta, Kegiatan, Kehadiran, Admin, AuditLog, AppSettings, Pengumuman, PangkalanDetail, DokumenKegiatan } from './types';
+import { Peserta, Kegiatan, Kehadiran, Admin, AuditLog, AppSettings, Pengumuman, PangkalanDetail, DokumenKegiatan, formatIndonesianDate, formatIndonesianTime } from './types';
 import {
   defaultPeserta, defaultKegiatan, defaultKehadiran, defaultAdmins, defaultAuditLogs, defaultSettings, defaultAnnouncements, defaultDokumenKegiatan
 } from './data/defaultData';
@@ -117,6 +117,65 @@ export default function App() {
   });
 
   const [isOffline, setIsOffline] = useState<boolean>(false);
+  const [playingId, setPlayingId] = useState<string | null>(null);
+
+  const playAnnouncementVoice = (ann: Pengumuman) => {
+    if (playingId === ann.id) {
+      if (typeof window !== 'undefined' && window.speechSynthesis) {
+        window.speechSynthesis.cancel();
+      }
+      setPlayingId(null);
+      return;
+    }
+    
+    const textToSpeak = ann.konten;
+    speakIndonesianText(textToSpeak, {
+      onStart: () => setPlayingId(ann.id),
+      onEnd: () => setPlayingId(null),
+      onError: () => setPlayingId(null)
+    });
+  };
+
+  // Combine real attendance with virtual "Tidak Hadir" logs for finished activities
+  const combinedKehadiran = React.useMemo<Kehadiran[]>(() => {
+    const list = [...kehadiran];
+    const finishedKegiatans = kegiatan.filter(k => k.status === 'Selesai');
+
+    finishedKegiatans.forEach(keg => {
+      const eligiblePeserta = peserta.filter(p => {
+        if (p.statusAktif === false) return false;
+        if (keg.tingkatan && keg.tingkatan.length > 0) {
+          return p.tingkatan && keg.tingkatan.includes(p.tingkatan);
+        }
+        return true;
+      });
+
+      eligiblePeserta.forEach(p => {
+        const hasCheckedIn = kehadiran.some(h => h.idPeserta === p.idPeserta && h.idKegiatan === keg.idKegiatan);
+        if (!hasCheckedIn) {
+          list.push({
+            id: `virtual_${keg.idKegiatan}_${p.idPeserta}`,
+            tanggal: keg.tanggal,
+            jam: '--:--',
+            idPeserta: p.idPeserta,
+            namaPangkalan: p.namaPangkalan,
+            jenisKelamin: p.jenisKelamin,
+            idKegiatan: keg.idKegiatan,
+            namaKegiatan: keg.namaKegiatan,
+            statusHadir: 'Tidak Hadir',
+            petugas: 'Sistem (Selesai)'
+          });
+        }
+      });
+    });
+
+    return list;
+  }, [kehadiran, kegiatan, peserta]);
+
+  const handleUpdateKehadiran = (newKehadiran: Kehadiran[]) => {
+    const realKehadiran = newKehadiran.filter(h => !h.id.startsWith('virtual_'));
+    setKehadiran(realKehadiran);
+  };
 
   // Sync states with localStorage on every change
   useEffect(() => {
@@ -640,6 +699,70 @@ export default function App() {
                   </form>
                 )}
               </div>
+
+              {/* ACTIVE ANNOUNCEMENTS FOR PUBLIC HOME / LOGIN PAGE */}
+              {(() => {
+                const activeAnn = announcements.filter(ann => ann.statusAktif);
+                if (activeAnn.length === 0) return null;
+
+                return (
+                  <div className="space-y-3" id="login-active-announcements">
+                    <div className="flex items-center gap-1.5 text-zinc-800 dark:text-zinc-200 px-1">
+                      <Megaphone className="w-4 h-4 text-emerald-600 dark:text-emerald-400 animate-bounce" />
+                      <span className="font-bold text-xs uppercase tracking-wider">Pengumuman Terkini (Aktif)</span>
+                      <span className="bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-400 text-[10px] px-2 py-0.5 rounded-full font-black font-mono">
+                        {activeAnn.length}
+                      </span>
+                    </div>
+                    <div className="space-y-3">
+                      {activeAnn.map(ann => (
+                        <div
+                          key={ann.id}
+                          className={`border rounded-2xl p-4 transition-all relative overflow-hidden bg-white dark:bg-zinc-900 shadow-sm flex flex-col gap-3 ${
+                            playingId === ann.id
+                              ? 'border-emerald-500 ring-1 ring-emerald-500/20 bg-emerald-50/10 dark:bg-emerald-950/10'
+                              : 'border-zinc-200 dark:border-zinc-800/80'
+                          }`}
+                        >
+                          <div className="space-y-2 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-400 uppercase tracking-wide">
+                                Tingkat: {ann.tingkatanTarget}
+                              </span>
+                              <span className="text-[10px] text-zinc-400 font-mono font-medium">
+                                {formatIndonesianDate(ann.tanggal)} &bull; {formatIndonesianTime(ann.jam)} WITA
+                              </span>
+                            </div>
+                            <h4 className="text-xs font-black text-zinc-800 dark:text-zinc-100 uppercase tracking-tight">
+                              {ann.judul}
+                            </h4>
+                            <p className="text-xs text-zinc-600 dark:text-zinc-350 leading-relaxed font-normal whitespace-pre-line">
+                              {ann.konten}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center justify-between border-t border-zinc-100 dark:border-zinc-850/80 pt-2.5 mt-1">
+                            <span className="text-[9px] text-zinc-400 font-mono">
+                              Oleh: <span className="font-bold text-zinc-600 dark:text-zinc-350">{ann.dibuatOleh}</span>
+                            </span>
+                            <button
+                              onClick={() => playAnnouncementVoice(ann)}
+                              className={`text-[9px] font-bold py-1.5 px-3 rounded-lg flex items-center justify-center gap-1 transition-all shadow-xs shrink-0 ${
+                                playingId === ann.id
+                                  ? 'bg-red-600 hover:bg-red-700 text-white'
+                                  : 'bg-emerald-800 hover:bg-emerald-900 text-white'
+                              }`}
+                            >
+                              <Volume2 className={`w-3 h-3 ${playingId === ann.id ? 'animate-pulse' : ''}`} />
+                              {playingId === ann.id ? 'Hentikan' : 'Dengarkan'}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
           </div>
@@ -652,7 +775,7 @@ export default function App() {
               currentAdmin={currentAdmin}
               peserta={peserta}
               kegiatan={kegiatan}
-              kehadiran={kehadiran}
+              kehadiran={combinedKehadiran}
               admins={admins}
               auditLogs={auditLogs}
               settings={settings}
@@ -664,7 +787,7 @@ export default function App() {
               onToggleOffline={() => setIsOffline(!isOffline)}
               onUpdatePeserta={setPeserta}
               onUpdateKegiatan={setKegiatan}
-              onUpdateKehadiran={setKehadiran}
+              onUpdateKehadiran={handleUpdateKehadiran}
               onUpdateAdmins={setAdmins}
               onUpdateSettings={setSettings}
               onUpdateAnnouncements={setAnnouncements}
@@ -681,7 +804,7 @@ export default function App() {
           <ParticipantDashboard
             currentPeserta={currentPeserta}
             kegiatan={kegiatan}
-            kehadiran={kehadiran}
+            kehadiran={combinedKehadiran}
             settings={settings}
             announcements={announcements}
             documents={documents}
@@ -698,7 +821,7 @@ export default function App() {
             <PublicDashboard
               peserta={peserta}
               kegiatan={kegiatan}
-              kehadiran={kehadiran}
+              kehadiran={combinedKehadiran}
               settings={settings}
             />
           </div>

@@ -2458,7 +2458,13 @@ export default function AdminPanel({
                           </span>
                         </td>
                         <td className="p-3 font-semibold text-zinc-800 dark:text-zinc-200">{log.namaKegiatan}</td>
-                        <td className="p-3 text-emerald-700 font-bold font-mono">✔ {log.statusHadir}</td>
+                        <td className="p-3 font-mono font-bold">
+                          {log.statusHadir === 'Tidak Hadir' ? (
+                            <span className="text-red-600 dark:text-red-400">✘ Tidak Hadir</span>
+                          ) : (
+                            <span className="text-emerald-700 dark:text-emerald-400">✔ {log.statusHadir}</span>
+                          )}
+                        </td>
                         <td className="p-3 text-zinc-400 font-mono text-[11px]">{log.petugas}</td>
                       </tr>
                     ))
@@ -3457,7 +3463,13 @@ export default function AdminPanel({
                         <td className="p-2 border border-zinc-200 font-bold">{log.namaPangkalan}</td>
                         <td className="p-2 border border-zinc-200">{log.jenisKelamin === 'Putra' ? 'Putra' : 'Putri'}</td>
                         <td className="p-2 border border-zinc-200 font-semibold">{log.namaKegiatan}</td>
-                        <td className="p-2 border border-zinc-200 font-bold text-emerald-700">✔ {log.statusHadir}</td>
+                        <td className="p-2 border border-zinc-200 font-bold">
+                          {log.statusHadir === 'Tidak Hadir' ? (
+                            <span className="text-red-600">✘ Tidak Hadir</span>
+                          ) : (
+                            <span className="text-emerald-700">✔ {log.statusHadir}</span>
+                          )}
+                        </td>
                         <td className="p-2 border border-zinc-200 font-mono text-[11px]">{log.petugas}</td>
                       </tr>
                     ))

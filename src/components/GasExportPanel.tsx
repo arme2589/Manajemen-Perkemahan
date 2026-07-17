@@ -236,7 +236,7 @@ export default function GasExportPanel({
         action: "saveAllData",
         pesertaListJson: JSON.stringify(peserta),
         kegiatanListJson: JSON.stringify(kegiatan),
-        kehadiranListJson: JSON.stringify(kehadiran),
+        kehadiranListJson: JSON.stringify(kehadiran.filter(h => h.statusHadir === 'Hadir')),
         adminListJson: JSON.stringify(admins),
         pangkalanDetailsJson: JSON.stringify(pangkalanDetails),
         dokumenListJson: JSON.stringify(documents),

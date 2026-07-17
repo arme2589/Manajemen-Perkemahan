@@ -103,7 +103,7 @@ export default function ParticipantDashboard({
     myKehadiran.some(h => h.idKegiatan === k.idKegiatan)
   );
   
-  const myHadirCount = myKehadiran.length;
+  const myHadirCount = myKehadiran.filter(h => h.statusHadir === 'Hadir').length;
   const myMissedCount = Math.max(0, totalKegiatanCount - myHadirCount);
   
   // Attendance Rate (Hadir / Finished Events)
@@ -585,42 +585,7 @@ export default function ParticipantDashboard({
               </div>
             </div>
 
-            {/* NEXT EVENT & PREPARATION (COUNTDOWN) */}
-            <div className="bg-gradient-to-r from-emerald-800 to-emerald-950 text-white rounded-2xl p-6 shadow-sm border border-emerald-950">
-              <span className="text-[9px] font-mono tracking-widest uppercase text-emerald-300 block">DASHBOARD JADWAL PERSIAPAN</span>
-              
-              {nextEvent ? (
-                <div className="mt-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-lg font-black leading-tight">{nextEvent.namaKegiatan}</h4>
-                    <span className="bg-amber-400 text-emerald-950 text-[10px] font-black px-2.5 py-0.5 rounded uppercase animate-bounce">
-                      {countdownStr}
-                    </span>
-                  </div>
 
-                  <div className="grid grid-cols-2 gap-4 mt-4 text-xs">
-                    <div className="flex items-start gap-1.5 text-emerald-100">
-                      <MapPin className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <div>
-                        <span className="block text-zinc-400 text-[10px]">LOKASI:</span>
-                        <span className="font-semibold">{nextEvent.lokasi}</span>
-                      </div>
-                    </div>
-                    <div className="flex items-start gap-1.5 text-emerald-100">
-                      <Clock className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <div>
-                        <span className="block text-zinc-400 text-[10px]">WAKTU MULAI:</span>
-                        <span className="font-semibold">{nextEvent.hari}, {formatIndonesianTime(nextEvent.jamMulai)} WITA</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="mt-2 text-emerald-200 text-xs">
-                  Tidak ada agenda kegiatan terdekat yang sedang aktif. Anda bebas beraktivitas di area tenda masing-masing regu.
-                </div>
-              )}
-            </div>
           </div>
         </div>
       )}
@@ -712,7 +677,7 @@ export default function ParticipantDashboard({
                   className="flex flex-wrap items-center justify-between p-4 rounded-2xl border border-zinc-900 shadow-[0_4px_12px_rgba(0,0,0,0.2)] hover:scale-[1.01] transition-all gap-3"
                 >
                   <div className="flex items-center gap-3">
-                    {hasCheckedIn ? (
+                    {hasCheckedIn && hasCheckedIn.statusHadir === 'Hadir' ? (
                       <div className="w-9 h-9 rounded-full bg-emerald-950/80 border border-emerald-500/30 flex items-center justify-center shrink-0">
                         <CheckCircle2 className="w-5 h-5 text-emerald-400" />
                       </div>
@@ -731,15 +696,15 @@ export default function ParticipantDashboard({
                   </div>
 
                   <div className="text-right font-mono text-xs">
-                    {hasCheckedIn ? (
+                    {hasCheckedIn && hasCheckedIn.statusHadir === 'Hadir' ? (
                       <div>
                         <span className="text-emerald-400 font-extrabold block tracking-wider">✔ HADIR</span>
                         <span className="text-[10px] text-zinc-500 block mt-0.5">Jam: {formatIndonesianTime(hasCheckedIn.jam)} WITA</span>
                       </div>
                     ) : (
                       <div>
-                        <span className="text-rose-400 font-extrabold block tracking-wider">❌ ALFA</span>
-                        <span className="text-[10px] text-zinc-500 block mt-0.5">Belum Melapor</span>
+                        <span className="text-rose-400 font-extrabold block tracking-wider">❌ TIDAK HADIR</span>
+                        <span className="text-[10px] text-zinc-500 block mt-0.5">Tidak Melapor</span>
                       </div>
                     )}
                   </div>

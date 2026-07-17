@@ -336,8 +336,13 @@ export function generateLaporanPDF(
       doc.text(log.namaKegiatan, colX[4] + 2, y + 4.5, { maxWidth: colW[4] - 3 });
       
       doc.setFont('helvetica', 'bold');
-      doc.setTextColor(5, 150, 105); // emerald color for checkmark
-      doc.text('Hadir', colX[5] + colW[5] / 2, y + 4.5, { align: 'center' });
+      if (log.statusHadir === 'Tidak Hadir') {
+        doc.setTextColor(220, 38, 38); // red-600
+        doc.text('Tidak Hadir', colX[5] + colW[5] / 2, y + 4.5, { align: 'center' });
+      } else {
+        doc.setTextColor(5, 150, 105); // emerald-600
+        doc.text('Hadir', colX[5] + colW[5] / 2, y + 4.5, { align: 'center' });
+      }
       
       doc.setTextColor(31, 41, 55); // Reset text color
       doc.setFont('helvetica', 'normal');
